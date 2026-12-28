@@ -1,14 +1,82 @@
-# portofilio3d
+# Portofolio 3D Ael
 
-Portofolio 3D interaktif, dibuat dengan React, TypeScript, Three.js, dan Vite.
+![Halaman pembuka: kamar Ael pada malam hari dengan monitor yang mengetik kode](docs/kamar.jpg)
 
-## Menjalankan
+Portofolio web milik Alhady Fakhri Algayansyah (Ael), full-stack developer dan Roblox world builder dari Boyolali, Jawa Tengah.
+
+Isinya satu perjalanan 3D yang digerakkan oleh guliran halaman. Pengunjung mulai dari kamar saya pada malam hari, masuk ke layar monitor, lalu keluar di Boyolali, tempat saya sekolah dan kuliah. Dari sana kamera terbang ke Sumatera Barat, tanah asal orang tua saya, dan berakhir kembali di kamar.
+
+Di Boyolali, Simpang Siaga, dan Kelok 9, bangunannya tersusun sedikit demi sedikit saat halaman digulir. Lima tahap pembangunannya mengikuti cara saya mengerjakan proyek: desain UI, database, backend, frontend, lalu deploy.
+
+## Rute perjalanan
+
+| Perhentian | Waktu | Yang diceritakan |
+|---|---|---|
+| Kamar | Malam | Perkenalan |
+| Kompleks Kabupaten Boyolali | 16.50 | Proyek Absensi Kampus |
+| Simpang Siaga, Boyolali | 19.30 | Proyek Asisten Belajar AI |
+| Peta 3D Jawa dan Sumatera | Malam sampai pagi | Boyolali, Bekasi, dan Padang dalam hidup saya |
+| Kelok 9, Lima Puluh Kota | 10.30 | Proyek Ael Store |
+| Air Terjun Baburai, Padang Pariaman | 16.30 | Proyek Treasure Hunting |
+| Gua di balik air terjun | | Skill dan tech stack, ditulis di papan batu |
+| Jam Gadang, Bukittinggi | 18.15 | Riwayat sekolah dan daftar semua proyek |
+| Kembali ke kamar | | Galeri foto dan kontak |
+
+| | |
+|---|---|
+| ![Patung sapi di Kompleks Kabupaten Boyolali yang sedang tersusun](docs/boyolali.jpg) | ![Monumen kuda Simpang Siaga pada malam hari](docs/simpang.jpg) |
+| ![Peta 3D malam hari dengan rute dari Boyolali ke Sumatera](docs/peta.jpg) | ![Jembatan layang Kelok 9 di tengah hutan](docs/kelok9.jpg) |
+| ![Air Terjun Baburai dilihat dari atas](docs/airterjun.jpg) | ![Gua kapur dengan daftar skill di papan batu](docs/gua.jpg) |
+
+![Jam Gadang saat senja, sebagian masih berupa garis rancangan](docs/jamgadang.jpg)
+
+## Detail kecil
+
+- Perangkat pengunjung menentukan pintu masuknya: monitor di komputer, laptop di tablet, dan ponsel di HP.
+- Jarum Jam Gadang menunjukkan jam di perangkat pengunjung.
+- Playlist Spotify bisa diputar lewat tombol piringan hitam di menu atas.
+- Tombol Standard view membuka semua proyek dalam bentuk daftar biasa, tanpa perlu menggulir perjalanan 3D.
+
+## Proyek di dalamnya
+
+| Proyek | Keterangan | Teknologi | Tautan |
+|---|---|---|---|
+| Absensi Kampus | Presensi kuliah dengan QR Code untuk admin, dosen, dan mahasiswa | Laravel, MySQL, Bootstrap 5 | [Demo](https://absensikampusuby.gt.tc/?i=1) · [Kode](https://github.com/fkhri96/absensi) |
+| Asisten Belajar AI | Meringkas PDF, artikel, video YouTube, dan rekaman suara, lengkap dengan nomor halaman sumber | Next.js, Supabase, Gemini API | [Demo](https://asistenael.vercel.app/) · [Kode](https://github.com/fkhri96/asisten_ael) |
+| Ael Store | Toko top-up game dengan OTP email dan pembayaran Midtrans | Laravel, React, MySQL | |
+| Treasure Hunting | Game Roblox hasil kolaborasi, saya ikut membangun map-nya | Roblox Studio, Luau | |
+| Kampung Pancing & Tani | Game simulator memancing dan bertani bertema Nusantara | Roblox Studio, Luau, Rojo | [Kode](https://github.com/fkhri96/kampun-pancing-dan-tani-roblox) |
+| Lapor Desa | Pengumuman, layanan online, dan pengaduan warga Desa Cepogo | Laravel, MySQL, Bootstrap | |
+| Catatan Guru | Jurnal kegiatan mengajar untuk guru | Laravel, MySQL, Bootstrap | |
+| Hand Effects | Efek visual yang mengikuti gerakan jari lewat kamera | Python, OpenCV, MediaPipe | [Kode](https://github.com/fkhri96/hand_effects) |
+
+## Dibuat dengan
+
+React 19, TypeScript, Three.js, Vite, dan Lenis untuk guliran halus. Bangunan dan pencahayaannya dibuat di Blender.
+
+| Folder | Isi |
+|---|---|
+| `src/data` | Profil, proyek, skill, dan kontak |
+| `src/film` | Urutan perjalanan dan tahap pembangunan |
+| `src/scenes` | Adegan di setiap perhentian |
+| `src/world` | Langit, pohon, awan, lampu, dan jam tiap tempat |
+| `src/ui` | Teks, menu, dan daftar proyek |
+
+## Menjalankan di komputer
 
 ```bash
 npm install
 npm run dev
 ```
 
-## Model 3D
+Model 3D tidak disertakan di repo ini. Situs tetap terbuka dan teksnya bisa dibaca, tetapi latar 3D-nya kosong. Tampilan lengkapnya ada di gambar-gambar di atas.
 
-Model 3D (`public/models/`), berkas Blender, dan skrip pembuatnya tidak disertakan di repo ini. Tanpa berkas tersebut, adegan 3D tidak tampil lengkap.
+## Sumber data
+
+- Tekstur, langit, dan pohon: [Poly Haven](https://polyhaven.com) (CC0)
+- Citra satelit: NASA Blue Marble, Earth at Night, dan VIIRS
+- Ketinggian tanah: AWS Terrain Tiles
+
+## Kontak
+
+[Email](mailto:fakhri3d891@gmail.com) · [GitHub](https://github.com/fkhri96) · [Instagram](https://instagram.com/ryalwaysv2) · [TikTok](https://www.tiktok.com/@ririiahhh) · [Telegram](https://t.me/Ririiah)
