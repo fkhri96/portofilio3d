@@ -1,0 +1,363 @@
+import * as THREE from 'three'
+import { passageAt } from '../film/crossings'
+import { segmentRange } from '../film/journey'
+import { BaburaiScene } from '../scenes/BaburaiScene'
+import { BoyolaliComplexScene } from '../scenes/BoyolaliComplexScene'
+import { CaveTunnelScene } from '../scenes/CaveTunnelScene'
+import { SimpangSiagaScene } from '../scenes/SimpangSiagaScene'
+import { JamGadangScene } from '../scenes/JamGadangScene'
+import { RoomScene } from '../scenes/RoomScene'
+import { RouteMapScene } from '../scenes/RouteMapScene'
+import { Kelok9Scene } from '../scenes/Kelok9Scene'
+import type { BakedWorld } from '../scenes/BakedWorld'
+import { CloudPass } from '../world/CloudPass'
+import { PHOTO_TONE } from '../world/Hour'
+
+/** Tone-mapping exposure per scene */
+const EXPOSURE = { night: 1.18, morning: 1.16 }
+
+export class Director {
+  readonly renderer: THREE.WebGLRenderer
+  readonly room: RoomScene
+  readonly routeMap: RouteMapScene
+  readonly kelok9: Kelok9Scene
+  readonly waterfall: BaburaiScene
+  readonly cave: CaveTunnelScene
+  readonly kompleks: BoyolaliComplexScene
+  readonly simpang: SimpangSiagaScene
+  readonly jamGadang: JamGadangScene
+  private readonly clouds = new CloudPass()
+
+  private readonly getProgress: () => number
+  private rafId = 0
+  private lastTime = 0
+  private elapsed = 0
+  private pointerX = 0
+  private pointerY = 0
+  private targetPointerX = 0
+  private targetPointerY = 0
+  private disposed = false
+
+  /** Drawing resolution, lowered while a scene is too heavy for the graphics chip */
+  private ratio = 1
+  private ratioLimit = 1
+  private frameTime = 1 / 60
+  private frames = 0
+  private holdUntil = 0
+  /** Fastest frame time seen lately; a screen capped at 30 Hz never gets below its own */
+  private pace = 1 / 60
+  private trial: { ratio: number; before: number } | null = null
+
+  /** Resolves once the room and the first world can be shown without popping in */
+  readonly whenReady: Promise<void>
+  /** Live view of the world behind the monitor glass */
+  private readonly portal: THREE.WebGLRenderTarget
+  private readonly drawing = new THREE.Vector2()
+
+  constructor(canvas: HTMLCanvasElement, getProgress: () => number) {
+    this.getProgress = getProgress
+    const isMobile = window.innerWidth < 768
+
+    this.renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: !isMobile,
+      powerPreference: 'high-performance',
+      alpha: false,
+    })
+    this.ratio = this.ratioLimit = Math.min(window.devicePixelRatio || 1, 1.5)
+    this.renderer.setPixelRatio(this.ratio)
+    this.renderer.setSize(window.innerWidth, window.innerHeight, false)
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping
+    this.renderer.toneMappingExposure = 1.08
+    this.renderer.shadowMap.enabled = true
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
+
+    // Scene 1 & Ending: Dual-Mood Developer Room (Night Opening + Morning Photo-Wall & Contact Ending)
+    this.room = new RoomScene()
+
+    // Scene 2: from orbit down to Java and Sumatra (`routeMap`: Boyolali -> Bekasi -> Padang)
+    this.routeMap = new RouteMapScene(isMobile)
+
+    // Scene 4: natural cave behind the waterfall (`bridge`, The Stack)
+    this.cave = new CaveTunnelScene(this.renderer, isMobile)
+
+    // Scene 1b: Kompleks Kabupaten Boyolali + Gedung Lembu Sora (`worldWeb`), modelled & light-baked in Blender
+    this.kompleks = new BoyolaliComplexScene(this.renderer, isMobile)
+    const kompleksReady = this.kompleks.load().catch((err) => console.error('Kompleks Boyolali gagal dimuat.', err))
+    // Simpang Siaga (`worldAi`), Air Terjun Baburai (`worldRoblox`) and Jam Gadang (`boyolali`) follow in the background
+    this.simpang = new SimpangSiagaScene(this.renderer, isMobile)
+    this.kelok9 = new Kelok9Scene(this.renderer, isMobile)
+    this.waterfall = new BaburaiScene(this.renderer, isMobile)
+    this.jamGadang = new JamGadangScene(this.renderer, isMobile)
+    void kompleksReady.then(() =>
+      this.loadNearestFirst([
+        { world: this.simpang, at: segmentRange('worldAi').start },
+        { world: { load: () => this.routeMap.load(this.renderer) }, at: segmentRange('routeMap').start },
+        { world: this.kelok9, at: segmentRange('kelok9').start },
+        { world: this.waterfall, at: segmentRange('worldRoblox').start },
+        { world: this.cave, at: segmentRange('bridge').start },
+        { world: this.jamGadang, at: segmentRange('boyolali').start },
+      ]),
+    )
+    const roomReady = this.room.load(this.renderer).catch((err) => console.error('Kamar gagal dimuat.', err))
+    this.whenReady = Promise.all([roomReady, Promise.race([kompleksReady, new Promise((r) => setTimeout(r, 9000))])]).then(() =>
+      this.warmUp(),
+    )
+    this.portal = new THREE.WebGLRenderTarget(1, 1, { colorSpace: THREE.SRGBColorSpace, internalFormat: 'RGBA8', samples: isMobile ? 0 : 2 })
+    // Makes three.js finish the picture exactly like it does for the canvas (tone mapping, sRGB, fog after both),
+    // so the world on the glass and the world after the cut are the same pixels from the same shaders
+    ;(this.portal as THREE.WebGLRenderTarget & { isXRRenderTarget: boolean }).isXRRenderTarget = true
+    this.sizePortal()
+
+    if (import.meta.env.DEV) (window as unknown as { __director?: Director }).__director = this
+    window.addEventListener('resize', this.onResize)
+    window.addEventListener('pointermove', this.onPointerMove, { passive: true })
+  }
+
+  /** One download at a time, always the place closest to where the visitor is */
+  private async loadNearestFirst(queue: { world: { load(): Promise<void> }; at: number }[]) {
+    while (queue.length && !this.disposed) {
+      const p = this.getProgress()
+      queue.sort((a, b) => Math.abs(a.at - p) - Math.abs(b.at - p))
+      const next = queue.shift()!
+      await next.world.load().catch((err) => console.error(`${next.world.constructor.name} gagal dimuat.`, err))
+    }
+  }
+
+  private readonly onResize = () => {
+    const w = window.innerWidth
+    const h = window.innerHeight
+    this.ratioLimit = Math.min(window.devicePixelRatio || 1, 1.5)
+    this.ratio = Math.min(this.ratio, this.ratioLimit)
+    this.renderer.setPixelRatio(this.ratio)
+    this.renderer.setSize(w, h, false)
+    for (const cam of [
+      this.room.camera,
+      this.routeMap.camera,
+      this.kelok9.camera,
+      this.waterfall.camera,
+      this.cave.camera,
+      this.kompleks.camera,
+      this.simpang.camera,
+      this.jamGadang.camera,
+    ]) {
+      cam.aspect = w / Math.max(1, h)
+      cam.updateProjectionMatrix()
+    }
+    this.sizePortal()
+  }
+
+  /** Keeps the scroll smooth: sharpness gives way first, and comes back once there is time to spare */
+  private balance(dt: number, now: number) {
+    // A tab that was hidden or a download being unpacked says nothing about the graphics chip
+    if (dt > 0.2) return
+    this.frameTime += (dt - this.frameTime) * 0.08
+    if (++this.frames < 45 || now < this.holdUntil) return
+    this.pace = Math.min(this.pace, this.frameTime)
+    const time = this.frameTime
+    if (this.trial) {
+      const { ratio, before } = this.trial
+      this.trial = null
+      if (time > before * 0.93) {
+        // Fewer pixels changed nothing: the display itself runs at this pace, or the processor sets it
+        this.pace = time
+        this.setRatio(ratio, now + 3000)
+        return
+      }
+    }
+    if (time > Math.max(1 / 42, this.pace * 1.3) && this.ratio > 0.7) {
+      this.trial = { ratio: this.ratio, before: time }
+      this.setRatio(Math.max(0.7, this.ratio * 0.82), now + 300)
+    } else if (time < Math.max(1 / 56, this.pace * 1.06) && this.ratio < this.ratioLimit) {
+      this.setRatio(Math.min(this.ratioLimit, this.ratio * 1.12), now + 3500)
+    }
+  }
+
+  private setRatio(ratio: number, holdUntil: number) {
+    this.ratio = ratio
+    this.holdUntil = holdUntil
+    this.frames = 0
+    this.renderer.setPixelRatio(ratio)
+    this.renderer.setSize(window.innerWidth, window.innerHeight, false)
+    this.sizePortal()
+  }
+
+  private sizePortal() {
+    this.renderer.getDrawingBufferSize(this.drawing)
+    const k = Math.min(1, 1600 / Math.max(this.drawing.x, this.drawing.y))
+    this.portal.setSize(Math.round(this.drawing.x * k), Math.round(this.drawing.y * k))
+  }
+
+  startIntro() {
+    this.room.startIntro()
+  }
+
+  /** Compiles the shaders of both sides of the monitor while the loader still covers the canvas */
+  private warmUp() {
+    if (this.disposed) return
+    if (this.room.ready) {
+      this.room.update(0, 0.5, 0, 0.001, 0, 0, false, this.drawing)
+      this.renderer.render(this.room.scene, this.room.camera)
+    }
+    if (this.kompleks.ready) {
+      this.kompleks.update(0, 0, 0.001, 0, 0, false)
+      this.renderPortal(this.kompleks)
+      this.draw(this.kompleks)
+    }
+  }
+
+  /** Draws a world into the texture behind the display glass */
+  private renderPortal(world: BakedWorld) {
+    this.renderer.setRenderTarget(this.portal)
+    this.draw(world)
+    this.renderer.setRenderTarget(null)
+  }
+
+  /** The outdoor places are exposed and developed like photographs; everything else keeps the film curve */
+  private draw(world: BakedWorld, brighter = 1) {
+    world.beforeDraw(this.renderer)
+    this.renderer.toneMapping = PHOTO_TONE
+    this.renderer.toneMappingExposure = world.exposure * brighter
+    this.renderer.render(world.scene, world.camera)
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping
+  }
+
+  private readonly onPointerMove = (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse') return
+    this.targetPointerX = (e.clientX / window.innerWidth - 0.5) * 2
+    this.targetPointerY = -(e.clientY / window.innerHeight - 0.5) * 2
+  }
+
+  start() {
+    this.lastTime = performance.now()
+    const portalEnd = segmentRange('portalIn').end
+    const kompleksRange = segmentRange('worldWeb')
+    const simpangRange = segmentRange('worldAi')
+    const mapRange = segmentRange('routeMap')
+    const kelokRange = segmentRange('kelok9')
+    const fallsRange = segmentRange('worldRoblox')
+    const caveRange = segmentRange('bridge')
+    const jamRange = segmentRange('boyolali')
+    const roomEndStart = segmentRange('roomAbout').start
+
+    const loop = (now: number) => {
+      if (this.disposed) return
+      this.rafId = requestAnimationFrame(loop)
+
+      this.balance((now - this.lastTime) / 1000, now)
+      const dt = Math.min(0.05, Math.max(0.001, (now - this.lastTime) / 1000))
+      this.lastTime = now
+      this.elapsed += dt
+
+      const damp = 1 - Math.exp(-dt * 4)
+      this.pointerX += (this.targetPointerX - this.pointerX) * damp
+      this.pointerY += (this.targetPointerY - this.pointerY) * damp
+
+      const p = this.getProgress()
+      show(p, dt, window.innerWidth <= window.innerHeight)
+      const passage = passageAt(p)
+      if (passage) {
+        const { before, after, fall } = passage.crossing
+        this.clouds.draw(this.renderer, passage.amount, passage.passed, before, after, this.elapsed, fall)
+      }
+    }
+
+    /** Draws the place the visitor is in */
+    const show = (p: number, dt: number, isPortrait: boolean) => {
+      // 1. Opening Night Room (`hero` + `portalIn`); the monitor opens into the first world
+      if (p < portalEnd) {
+        const roomT = p / Math.max(1e-5, portalEnd)
+        const heroShare = segmentRange('hero').end / portalEnd
+        const open = this.room.update(roomT, heroShare, this.elapsed, dt, this.pointerX, this.pointerY, isPortrait, this.drawing)
+        if (open > 0) {
+          this.kompleks.update(0, this.elapsed, dt, this.pointerX, this.pointerY, isPortrait)
+          this.renderPortal(this.kompleks)
+          this.room.setWorld(this.portal.texture, '#ffe6c4', 'Kompleks Kabupaten Boyolali · 16.50 WIB')
+        }
+        this.renderer.toneMappingExposure = EXPOSURE.night
+        this.renderer.render(this.room.scene, this.room.camera)
+        return
+      }
+
+      // 1b. Kompleks Kabupaten Boyolali; a place still downloading shows its sky
+      if (p >= kompleksRange.start && p < kompleksRange.end) {
+        const t = (p - kompleksRange.start) / Math.max(1e-5, kompleksRange.end - kompleksRange.start)
+        this.kompleks.update(t, this.elapsed, dt, this.pointerX, this.pointerY, isPortrait)
+        this.draw(this.kompleks)
+        return
+      }
+
+      // 1c. Simpang Siaga, Boyolali
+      if (p >= simpangRange.start && p < simpangRange.end) {
+        const t = (p - simpangRange.start) / Math.max(1e-5, simpangRange.end - simpangRange.start)
+        this.simpang.update(t, this.elapsed, dt, this.pointerX, this.pointerY, isPortrait)
+        this.draw(this.simpang)
+        return
+      }
+
+      // 2. Animated 3D World Map Zooming into Indonesia (`routeMap`: Boyolali -> Bekasi -> Padang)
+      if (p >= mapRange.start && p < mapRange.end) {
+        const mapT = (p - mapRange.start) / Math.max(1e-5, mapRange.end - mapRange.start)
+        this.renderer.toneMappingExposure = 1
+        this.routeMap.update(mapT, this.elapsed, dt, this.pointerX, this.pointerY, isPortrait)
+        this.renderer.render(this.routeMap.scene, this.routeMap.camera)
+        return
+      }
+
+      // 3. Air Terjun Baburai: drone descent, then through the falls (`worldRoblox`)
+      if (p >= fallsRange.start && p < fallsRange.end) {
+        const t = (p - fallsRange.start) / Math.max(1e-5, fallsRange.end - fallsRange.start)
+        this.waterfall.update(t, this.elapsed, dt, this.pointerX, this.pointerY, isPortrait)
+        this.draw(this.waterfall)
+        return
+      }
+
+      // 4. The cave behind the waterfall (`bridge`, The Stack)
+      if (p >= caveRange.start && p < caveRange.end) {
+        const t = (p - caveRange.start) / Math.max(1e-5, caveRange.end - caveRange.start)
+        this.renderer.toneMappingExposure = 1.08
+        this.cave.update(t, this.elapsed, dt, this.pointerX, this.pointerY, isPortrait)
+        this.renderer.render(this.cave.scene, this.cave.camera)
+        return
+      }
+
+      // 5. Jam Gadang, Bukittinggi
+      if (p >= jamRange.start && p < jamRange.end) {
+        const t = (p - jamRange.start) / Math.max(1e-5, jamRange.end - jamRange.start)
+        this.jamGadang.update(t, this.elapsed, dt, this.pointerX, this.pointerY, isPortrait)
+        // Eyes used to the cave need a moment outside
+        this.draw(this.jamGadang, 1 + 0.9 * Math.pow(Math.max(0, 1 - t / 0.09), 2))
+        return
+      }
+
+      // 6. Ending Sunlit Morning Room (`roomAbout` + `contact`); the camera leaves through the monitor again
+      if (p >= roomEndStart) {
+        const endT = (p - roomEndStart) / Math.max(1e-5, 1 - roomEndStart)
+        const open = this.room.updateEnding(endT, this.elapsed, dt, this.pointerX, this.pointerY, isPortrait, this.drawing)
+        if (open > 0) {
+          this.jamGadang.update(1, this.elapsed, dt, this.pointerX, this.pointerY, isPortrait)
+          this.renderPortal(this.jamGadang)
+          this.room.setWorld(this.portal.texture, '#dfeaff', 'Jam Gadang, Bukittinggi · 18.15 WIB')
+        }
+        this.renderer.toneMappingExposure = EXPOSURE.morning
+        this.renderer.render(this.room.scene, this.room.camera)
+        return
+      }
+
+      // 7. Kelok 9
+      const t = THREE.MathUtils.clamp((p - kelokRange.start) / Math.max(1e-5, kelokRange.end - kelokRange.start), 0, 1)
+      this.kelok9.update(t, this.elapsed, dt, this.pointerX, this.pointerY, isPortrait)
+      this.draw(this.kelok9)
+    }
+    this.rafId = requestAnimationFrame(loop)
+  }
+
+  dispose() {
+    this.disposed = true
+    this.portal.dispose()
+    cancelAnimationFrame(this.rafId)
+    window.removeEventListener('resize', this.onResize)
+    window.removeEventListener('pointermove', this.onPointerMove)
+    this.renderer.dispose()
+  }
+}

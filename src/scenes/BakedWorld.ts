@@ -1,0 +1,501 @@
+import * as THREE from 'three'
+import { getMaterials } from '../engine/materials'
+import { callOuts, STAGES } from '../film/buildStages'
+import {
+  applyBakedLight,
+  gltfLoader,
+  glowAtNight,
+  glowOf,
+  nightfall,
+  photoTexture,
+  surfaceMaterial,
+  type BakeSource,
+} from '../world/PhotoAssets'
+import { assemble, cutIntoPieces, workingDrawing, type AssemblyUniforms } from '../world/Assembly'
+import type { Band } from '../world/cut.worker'
+import { createFarLand } from '../world/FarLand'
+import { PHOTO_TONE, setHour, withAir, type Hour } from '../world/Hour'
+import { plantFerns } from '../world/PhotoNature'
+import { PhotoSky } from '../world/PhotoSky'
+import { plantTrees, setWindTime, type TreeKind, type TreePlacement } from '../world/PhotoTrees'
+import { PLANT, ScanForest, type Species } from '../world/ScanTrees'
+
+export interface ShotKey {
+  t: number
+  pos: THREE.Vector3
+  look: THREE.Vector3
+  fov: number
+}
+
+/** Shots are written in the Blender file's axes (X right, Y back, Z up). */
+export const shot = (t: number, p: [number, number, number], l: [number, number, number], fov: number): ShotKey => ({
+  t,
+  pos: new THREE.Vector3(p[0], p[2], -p[1]),
+  look: new THREE.Vector3(l[0], l[2], -l[1]),
+  fov,
+})
+
+export interface Lightmap {
+  url: string
+  channel: 0 | 1
+  /** Brightness stored as 1, for places baked on their own scale */
+  range?: number
+  /** Second layer that comes on with the lamps of the park */
+  late?: { url: string; range: number }
+}
+
+/** `[highest piece, from, to]` in construction time; a negative time leaves that height out */
+export type BandSpec = readonly [number, number, number]
+
+/** A building that assembles itself while the visitor scrolls through part of the segment */
+export interface BuildPlan {
+  /** Share of the segment in which it is built; may start before the segment does */
+  during: readonly [number, number]
+  parts: readonly {
+    owners: readonly string[]
+    /** Width and height of one piece in metres */
+    cell: readonly [number, number]
+    bands: readonly BandSpec[]
+    /** Draws the structural wall behind the cladding, in brick or cement */
+    core?: 'bata' | 'semen'
+  }[]
+  /** Outlines drawn before anything stands: hard edges longer than `step`, or contours `step` metres apart */
+  drawing: readonly { owners: readonly string[]; mode: 'edges' | 'contour'; step: number }[]
+  /** How far pieces fly, relative to a single house */
+  reach?: number
+  /** What each stage stands for, tied to a point in the Blender file's axes; -1 puts the text on the left */
+  labels?: readonly (readonly [string, readonly [number, number, number], (1 | -1)?])[]
+}
+
+interface Build {
+  plan: BuildPlan
+  uniforms: AssemblyUniforms
+  drawing: THREE.LineSegments | null
+  cores: { mesh: THREE.Mesh; until: number }[]
+  progress: number
+}
+
+export interface WorldFiles {
+  builds?: readonly BuildPlan[]
+  model: string
+  /** `{ species: [x, y, z, turn, scale, share of sun, share of sky, ...] }` in Three.js axes */
+  trees: string
+  /** Light and air of the place */
+  hour: Hour
+  shots: ShotKey[]
+  lightmaps: Record<string, Lightmap>
+  /** Objects whose light is stored in their vertex colours */
+  vertexBaked: ReadonlySet<string>
+  /** Brightness stored as 1 in the vertex colours, for the hour itself and for the lamps of the park */
+  vertexRange?: Readonly<Record<string, readonly [number, number?]>>
+  /** Object names that carry a meaning; everything else inherits from its parent */
+  owner: RegExp
+  /** Hills modelled before the horizon showed the real ones */
+  retired?: string
+  minHeight: number
+}
+
+const LAMPS = /^BYL_(lampu|lampu_kaca)$/
+
+type PlantFile = Partial<Record<Species, number[]>> & {
+  lama?: Partial<Record<TreeKind | 'Pakis', number[]>>
+  /** Light of the lamps on every plant: r, g, b from the town, then from the park */
+  cahaya?: Partial<Record<Species, number[]>>
+}
+
+const smooth = (x: number) => x * x * (3 - 2 * x)
+
+/** A place modelled and light-baked in Blender, seen along a fixed camera path under the photographed sky. */
+export abstract class BakedWorld {
+  readonly scene = new THREE.Scene()
+  readonly camera: THREE.PerspectiveCamera
+  ready = false
+
+  get exposure(): number {
+    return this.files.hour.exposure
+  }
+
+  protected readonly farGroundY: number = -0.12
+  /** Share of the width the picture slides by to clear the caption card; negative moves it right */
+  protected readonly captionShift: number = -0.15
+  /** Farmland out to the mountains; off for places closed in by their own terrain */
+  protected readonly farGround: boolean = true
+  /** How far a narrow phone screen steps back from the subject; 1 keeps the desktop distance */
+  protected readonly portraitPull: number = 1
+
+  private readonly sky: PhotoSky
+  protected forest: ScanForest | null = null
+  private readonly posCurve: THREE.CatmullRomCurve3
+  private readonly lookCurve: THREE.CatmullRomCurve3
+  private readonly curPos: THREE.Vector3
+  private readonly curLook: THREE.Vector3
+  private readonly goalPos = new THREE.Vector3()
+  private readonly goalLook = new THREE.Vector3()
+  private readonly side = new THREE.Vector3()
+  private lastFrame = -1
+  private readonly builds: Build[] = []
+
+  constructor(
+    protected readonly files: WorldFiles,
+    protected readonly renderer: THREE.WebGLRenderer,
+    private readonly isMobile: boolean,
+  ) {
+    const { shots } = files
+    this.camera = new THREE.PerspectiveCamera(shots[0].fov, window.innerWidth / window.innerHeight, 0.5, 4200)
+    this.posCurve = new THREE.CatmullRomCurve3(shots.map((s) => s.pos), false, 'centripetal')
+    this.lookCurve = new THREE.CatmullRomCurve3(shots.map((s) => s.look), false, 'centripetal')
+    this.curPos = shots[0].pos.clone()
+    this.curLook = shots[0].look.clone()
+
+    const { hour } = files
+    this.sky = new PhotoSky(hour)
+    // Highlights and relief on baked surfaces, and all the light on the few that are not baked
+    const sun = new THREE.DirectionalLight(new THREE.Color().setRGB(...hour.sun), Math.PI)
+    sun.position.copy(hour.sunDir).multiplyScalar(200)
+    const skyLight = new THREE.HemisphereLight(new THREE.Color().setRGB(...hour.sky), new THREE.Color().setRGB(...hour.ground), Math.PI)
+    this.scene.add(sun, skyLight, this.sky.mesh)
+  }
+
+  async load(): Promise<void> {
+    const [gltf, layoutRaw] = await Promise.all([
+      gltfLoader.loadAsync(this.files.model),
+      fetch(this.files.trees).then((r) => r.json() as Promise<PlantFile>),
+    ])
+    for (const plan of this.files.builds ?? []) {
+      const centre = new THREE.Vector2()
+      this.builds.push({ plan, uniforms: { uBuild: { value: 0 }, uCentre: { value: centre }, uReach: { value: plan.reach ?? 1 } }, drawing: null, cores: [], progress: 0 })
+    }
+    this.dress(gltf.scene)
+    await Promise.all(this.builds.map((b) => this.prepareBuild(b, gltf.scene)))
+    this.addHalos(gltf.scene)
+    this.scene.add(gltf.scene)
+    if (this.farGround) this.scene.add(this.buildFarGround())
+
+    const layout: Partial<Record<TreeKind, TreePlacement[]>> = {}
+    const { lama = {}, cahaya, ...scanned } = layoutRaw
+    for (const [kind, flat] of Object.entries(lama) as [TreeKind | 'Pakis', number[]][]) {
+      const rows: TreePlacement[] = []
+      const skip = this.isMobile && kind === 'Pakis' ? 2 : 1
+      for (let i = 0; i < flat.length; i += PLANT * skip) {
+        rows.push([flat[i], flat[i + 1], flat[i + 2], flat[i + 3], flat[i + 4], flat[i + 5] * 0.55 + flat[i + 6] * 0.45])
+      }
+      if (kind === 'Pakis') this.scene.add(await plantFerns(rows, 2.1))
+      else layout[kind] = rows
+    }
+    this.scene.add(await plantTrees(layout, { cell: 60, barkFar: 130 }))
+    this.forest = await ScanForest.plant(scanned, this.isMobile, cahaya)
+    this.scene.add(this.forest.group)
+    this.scene.environment = await this.sky.environment(this.renderer, () => setHour(this.files.hour), this.surroundings())
+    this.scene.environmentIntensity = 0.7
+    this.onDressed(gltf.scene)
+
+    this.applyShot(0.5, 1)
+    // The programs depend on the tone curve; compile() reads it before the first await
+    const { toneMapping } = this.renderer
+    this.renderer.toneMapping = PHOTO_TONE
+    const compiled = this.renderer.compileAsync(this.scene, this.camera)
+    this.renderer.toneMapping = toneMapping
+    await compiled
+    this.ready = true
+  }
+
+  /** Called with the camera in place, right before the picture is drawn */
+  beforeDraw(_renderer: THREE.WebGLRenderer): void {}
+  /** Bright things around the place that only show up in reflections, on a ball of radius 10 */
+  protected surroundings(): THREE.Object3D[] {
+    return []
+  }
+  /** Material changes that belong to one place only */
+  protected adjust(_name: string, _material: THREE.MeshStandardMaterial): void {}
+  /** Called once the model has its final materials */
+  protected onDressed(_root: THREE.Object3D): void {}
+  protected animate(_elapsed: number, _t: number): void {}
+  /** A material of the place's own instead of the shared library */
+  protected special(_owner: string, _lm: Lightmap | undefined): THREE.Material | null {
+    return null
+  }
+  /** 1 while the picture has to clear the caption card, 0 once it may use the full screen */
+  protected captionEase(_t: number): number {
+    return 1
+  }
+
+  private dress(root: THREE.Object3D) {
+    const cache = new Map<string, THREE.Material>()
+    root.updateMatrixWorld(true)
+    root.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return
+      const owner = this.ownerName(o)
+      const matName = (o.material as THREE.Material).name
+      o.matrixAutoUpdate = false
+      if (owner === this.files.retired) {
+        o.visible = false
+        return
+      }
+      const lm = this.files.lightmaps[owner]
+      const own = this.special(owner, lm)
+      if (own) {
+        o.material = own
+        return
+      }
+      const mode = this.lightMode(owner, lm)
+      const key = `${matName}|${mode}`
+      if (LAMPS.test(matName)) this.lampMeshes.add(o)
+      let mat = cache.get(key)
+      if (!mat) {
+        mat = this.buildMaterial(matName, lm, mode, owner)
+        cache.set(key, mat)
+      }
+      o.material = mat
+    })
+  }
+
+  private lightMode(owner: string, lm: Lightmap | undefined): string {
+    if (lm) return lm.url
+    if (!this.files.vertexBaked.has(owner)) return 'live'
+    return `vertex${this.files.vertexRange?.[owner] ?? ''}`
+  }
+
+  /** Share of a building that stands, 0..1 */
+  protected built(index: number): number {
+    return this.builds[index]?.progress ?? 1
+  }
+
+  /** Share of the street lamps still lit; morning puts them out one by one */
+  protected lamps(_t: number): number {
+    return this.files.hour.lamps
+  }
+
+  /** Cuts one building into pieces, adds its inner walls and traces its working drawing */
+  private async prepareBuild(build: Build, root: THREE.Object3D) {
+    const meshes = new Map<string, THREE.Mesh[]>()
+    root.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return
+      const owner = this.ownerName(o)
+      const used = build.plan.parts.some((p) => p.owners.includes(owner)) || build.plan.drawing.some((d) => d.owners.includes(owner))
+      // Pieces and drawings live in world space
+      if (used && !o.userData.placed) {
+        o.geometry = (o.geometry as THREE.BufferGeometry).clone().applyMatrix4(o.matrixWorld)
+        o.matrixWorld.identity()
+        o.matrix.identity()
+        o.matrixWorldAutoUpdate = false
+        o.userData.placed = true
+      }
+      meshes.set(owner, [...(meshes.get(owner) ?? []), o])
+    })
+    const of = (owners: readonly string[]) => owners.flatMap((n) => (meshes.get(n) ?? []).map((mesh) => ({ owner: n, mesh })))
+
+    const drawn = build.plan.drawing.flatMap((d) =>
+      of(d.owners).map(({ mesh }) => ({ geometry: mesh.geometry as THREE.BufferGeometry, mode: d.mode, step: d.step })),
+    )
+    const box = new THREE.Box3()
+    for (const { geometry } of drawn) {
+      geometry.computeBoundingBox()
+      box.union(geometry.boundingBox!)
+    }
+    build.uniforms.uCentre.value.set((box.min.x + box.max.x) / 2, (box.min.z + box.max.z) / 2)
+
+    const jobs: Promise<void>[] = []
+    for (const part of build.plan.parts) {
+      const bands: Band[] = part.bands.map(([top, start, end]) => ({ top, start, end }))
+      const looks = new Map<string, THREE.Material>()
+      for (const { owner, mesh } of of(part.owners)) {
+        const name = (mesh.material as THREE.Material).name
+        const lm = this.files.lightmaps[owner]
+        const mode = this.lightMode(owner, lm)
+        const key = `${part.core ? '' : name}|${mode}`
+        let look = looks.get(key)
+        if (!look) {
+          look = assemble(this.buildMaterial(part.core ? 'inti' : name, lm, mode, owner) as THREE.MeshStandardMaterial, build.uniforms, part.core)
+          looks.set(key, look)
+        }
+        const material = look
+        jobs.push(
+          cutIntoPieces(mesh.geometry as THREE.BufferGeometry, [part.cell[0], part.cell[1]], bands).then((g) => {
+            const piece = new THREE.Mesh(g, material)
+            // Pieces travel outside the finished outline
+            piece.frustumCulled = false
+            piece.matrixAutoUpdate = false
+            this.scene.add(piece)
+            if (part.core) build.cores.push({ mesh: piece, until: STAGES[3].end + 0.02 })
+            else mesh.visible = false
+          }),
+        )
+      }
+    }
+    const lines = workingDrawing(drawn, build.uniforms).then((d) => {
+      build.drawing = d
+      this.scene.add(d)
+    })
+    await Promise.all([...jobs, lines])
+  }
+
+  private readonly spot = new THREE.Vector3()
+
+  private updateBuildings(t: number, damp: number) {
+    let named = false
+    for (const b of this.builds) {
+      const [from, to] = b.plan.during
+      const goal = THREE.MathUtils.clamp((t - from) / (to - from), 0, 1)
+      b.progress += (goal - b.progress) * damp
+      if (Math.abs(goal - b.progress) < 5e-4) b.progress = goal
+      b.uniforms.uBuild.value = b.progress
+      if (b.drawing) b.drawing.visible = b.progress < 0.99
+      for (const c of b.cores) c.mesh.visible = b.progress < c.until
+      if (b.plan.labels) {
+        this.placeLabels(b, t)
+        named = true
+      }
+    }
+    if (!named) callOuts.list = []
+    callOuts.stamp++
+  }
+
+  private placeLabels(b: Build, t: number) {
+    const w = window.innerWidth
+    const h = window.innerHeight
+    const gone = 1 - THREE.MathUtils.smoothstep(t, b.plan.during[1] + 0.06, b.plan.during[1] + 0.13)
+    const arrived = THREE.MathUtils.smoothstep(t, 0.03, 0.07)
+    callOuts.list = b.plan.labels!.map(([text, [x, y, z], side = 1], i) => {
+      const s = STAGES[i]
+      this.spot.set(x, z, -y).project(this.camera)
+      const inside = this.spot.z < 1 && Math.abs(this.spot.x) < 0.97 && Math.abs(this.spot.y) < 0.9
+      const shown = THREE.MathUtils.smoothstep(b.progress, s.start + 0.03, s.start + 0.07)
+      return { text, side, x: (this.spot.x * 0.5 + 0.5) * w, y: (0.5 - this.spot.y * 0.5) * h, opacity: inside ? shown * gone * arrived : 0 }
+    })
+  }
+
+  private readonly halos: THREE.PointsMaterial[] = []
+
+  /** A soft bloom around every lamp head, seen only when the lamps are on */
+  private addHalos(root: THREE.Object3D) {
+    const at: THREE.Vector3[] = []
+    const v = new THREE.Vector3()
+    root.traverse((o) => {
+      if (!(o instanceof THREE.Mesh) || !this.lampMeshes.has(o)) return
+      const p = o.geometry.attributes.position as THREE.BufferAttribute
+      for (let i = 0; i < p.count; i += 3) {
+        v.set(p.getX(i), p.getY(i), p.getZ(i))
+        if (Math.hypot(v.x, v.z) < 130 && !at.some((q) => q.distanceToSquared(v) < 2)) at.push(v.clone())
+      }
+    })
+    if (!at.length) return
+    const m = new THREE.PointsMaterial({
+      map: getMaterials().mistPuff,
+      color: new THREE.Color(0.40, 0.215, 0.09),
+      size: 3.4,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      fog: false,
+    })
+    this.halos.push(m)
+    const points = new THREE.Points(new THREE.BufferGeometry().setFromPoints(at), m)
+    points.renderOrder = 4
+    this.scene.add(points)
+  }
+
+  private readonly lampMeshes = new Set<THREE.Object3D>()
+
+  /** Fills in the light every shared material uses; each world does this right before it draws */
+  private applyHour(t: number) {
+    setHour(this.files.hour)
+    nightfall.value = this.lamps(t)
+    for (const h of this.halos) h.opacity = nightfall.value
+  }
+
+  private ownerName(o: THREE.Object3D): string {
+    let cur: THREE.Object3D | null = o
+    while (cur) {
+      if (this.files.owner.test(cur.name)) return cur.name
+      cur = cur.parent
+    }
+    return ''
+  }
+
+  /** Last touch on a baked material before the air goes over it */
+  protected finish(_owner: string, _name: string, m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+    return m
+  }
+
+  /** A finished, light-baked material under one of the library's names; null uses the library */
+  protected surface(_name: string, _lm: Lightmap | undefined): THREE.MeshStandardMaterial | null {
+    return null
+  }
+
+  private buildMaterial(name: string, lm: Lightmap | undefined, mode: string, owner: string): THREE.Material {
+    const own = this.surface(name, lm)
+    if (own) return own
+    const m = surfaceMaterial(name)
+    this.adjust(name, m)
+    const lit = glowOf(name)
+    if (mode === 'live') {
+      m.envMapIntensity = 0.35
+      return withAir(lit ? glowAtNight(m, lit) : m)
+    }
+    const [range, late] = this.files.vertexRange?.[owner] ?? []
+    const src: BakeSource = lm
+      ? {
+          kind: 'map',
+          texture: photoTexture(lm.url, true, false, 4),
+          channel: lm.channel,
+          range: lm.range,
+          late: lm.late && { texture: photoTexture(lm.late.url, true, false, 4), range: lm.late.range },
+        }
+      : { kind: 'vertex', range, late }
+    applyBakedLight(m, src)
+    return withAir(this.finish(owner, name, lit ? glowAtNight(m, lit) : m))
+  }
+
+  /** Fields out to the foot of the mountains, beyond the modelled blocks */
+  protected buildFarGround(): THREE.Mesh {
+    return createFarLand(this.farGroundY)
+  }
+
+  private applyShot(t: number, damp: number) {
+    const { shots } = this.files
+    const last = shots.length - 1
+    let i = 0
+    while (i < last - 1 && t > shots[i + 1].t) i++
+    const a = shots[i]
+    const b = shots[i + 1]
+    const raw = THREE.MathUtils.clamp((t - a.t) / (b.t - a.t), 0, 1)
+    const u = (i + THREE.MathUtils.lerp(raw, smooth(raw), 0.35)) / last
+    this.posCurve.getPoint(u, this.goalPos)
+    this.lookCurve.getPoint(u, this.goalLook)
+    this.curPos.lerp(this.goalPos, damp)
+    this.curLook.lerp(this.goalLook, damp)
+    return THREE.MathUtils.lerp(a.fov, b.fov, raw)
+  }
+
+  update(t: number, elapsed: number, dt: number, pointerX: number, pointerY: number, isPortrait: boolean) {
+    const jumped = elapsed - this.lastFrame > 0.4
+    this.lastFrame = elapsed
+    const damp = jumped ? 1 : 1 - Math.exp(-dt * 5)
+    const fov = this.applyShot(t, damp)
+    this.applyHour(t)
+    setWindTime(elapsed)
+    this.animate(elapsed, t)
+
+    const cam = this.camera
+    this.side.subVectors(this.curLook, this.curPos).normalize().cross(THREE.Object3D.DEFAULT_UP).normalize()
+    const w = window.innerWidth
+    const h = window.innerHeight
+    const narrow = THREE.MathUtils.clamp((0.85 - w / h) / 0.38, 0, 1)
+    const pull = 1 + (this.portraitPull - 1) * narrow * (1 - 0.7 * t)
+    cam.position.copy(this.curPos).sub(this.curLook).multiplyScalar(pull).add(this.curLook)
+    cam.position.y = Math.max(cam.position.y, this.curPos.y + (pull - 1) * 2)
+    cam.position.addScaledVector(this.side, pointerX * 0.7)
+    cam.position.y = Math.max(this.files.minHeight, cam.position.y + pointerY * 0.4)
+    cam.lookAt(this.curLook)
+    this.sky.mesh.position.copy(cam.position)
+
+    cam.fov = isPortrait ? fov + 14 : fov
+    const ease = this.captionEase(t)
+    if (isPortrait) cam.setViewOffset(w, h, 0, h * 0.14 * ease, w, h)
+    else cam.setViewOffset(w, h, w * this.captionShift * ease, 0, w, h)
+    cam.updateProjectionMatrix()
+    cam.updateMatrixWorld()
+    this.forest?.update(cam, elapsed)
+    this.updateBuildings(t, damp)
+  }
+}

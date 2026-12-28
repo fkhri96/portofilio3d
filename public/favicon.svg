@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Ael</title>
+  <circle cx="32" cy="32" r="29.4" fill="#000" stroke="#7b818b" stroke-width="3.6"/>
+  <path d="M28.5 15.9H35.5L47.5 45.2H40.4L32 23.6L23.6 45.2H16.5ZM28.3 34.9H35.7V40.2H28.3Z" fill="#fff" transform="translate(32 31) scale(1.16) translate(-32 -30.6)"/>
+</svg>

@@ -1,0 +1,30 @@
+# Dependensi & hasil build (dist/ juga berisi salinan model 3D)
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Model 3D: tidak dibagikan
+public/models/
+blender/
+scripts/build-*-glb.mjs
+*.glb
+*.gltf
+*.blend
+*.blend[0-9]*
+*.fbx
+*.obj
+*.mtl
+*.stl
+*.ply
+*.usd
+*.usda
+*.usdc
+*.usdz
+
+# Lokal
+.env
+.env.*
+.claude/
+*.log
+.DS_Store
+Thumbs.db

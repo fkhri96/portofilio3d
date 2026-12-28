@@ -1,0 +1,217 @@
+import Lenis from 'lenis'
+import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Director } from './engine/Director'
+import { trackLoading } from './engine/loading'
+import { TOTAL_VH, journey, progressOf, type SegmentId } from './film/journey'
+import { BuildLabels } from './ui/BuildLabels'
+import { Captions } from './ui/Captions'
+import { GramofonHud } from './ui/GramofonHud'
+import { Loader } from './ui/Loader'
+import { Nav } from './ui/Nav'
+import { ProjectDrawer } from './ui/ProjectDrawer'
+
+class AppErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
+  state = { hasError: false }
+  static getDerivedStateFromError() {
+    return { hasError: true }
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="webgl-fallback">
+          <h2>Terjadi gangguan tampilan</h2>
+          <p>Silakan muat ulang halaman untuk membuka kembali portofolio 3D ini.</p>
+          <button type="button" className="btn btn--primary" onClick={() => window.location.reload()}>
+            Muat Ulang
+          </button>
+        </div>
+      )
+    }
+    return this.props.children
+  }
+}
+
+export default function App() {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const lenisRef = useRef<Lenis | null>(null)
+  const directorRef = useRef<Director | null>(null)
+  const [ready, setReady] = useState(false)
+  const [stage, setStage] = useState<'loading' | 'intro' | 'open'>('loading')
+  const [webglError, setWebglError] = useState(false)
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const [drawerProjectId, setDrawerProjectId] = useState<string | undefined>(undefined)
+  const [toast, setToast] = useState<string | null>(null)
+  const toastTimer = useRef<number | undefined>(undefined)
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg)
+    window.clearTimeout(toastTimer.current)
+    toastTimer.current = window.setTimeout(() => setToast(null), 2600)
+  }, [])
+
+  // Initialize Three.js Director + Lenis Smooth Scroll
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+
+    trackLoading()
+    try {
+      const director = new Director(canvas, () => journey.get().progress)
+      directorRef.current = director
+      director.start()
+      let alive = true
+      const open = () => alive && setReady(true)
+      void director.whenReady.then(open)
+      // Never keep a visitor on a slow connection waiting behind the loader
+      const cap = window.setTimeout(open, 25000)
+      return () => {
+        alive = false
+        window.clearTimeout(cap)
+        director.dispose()
+        directorRef.current = null
+      }
+    } catch (err) {
+      console.error('WebGL initialization failed:', err)
+      setWebglError(true)
+      setReady(true)
+    }
+  }, [])
+
+  /** The name is complete: open the room with one continuous push forward */
+  const handleLoaderFull = useCallback(() => {
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (calm || journey.get().progress > 0.004) {
+      setStage('open')
+      return
+    }
+    directorRef.current?.startIntro()
+    setStage('intro')
+    window.setTimeout(() => setStage('open'), 1150)
+  }, [])
+
+  useEffect(() => {
+    const lenis = new Lenis({
+      duration: 1.25,
+      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+      smoothWheel: true,
+      touchMultiplier: 1.5,
+    })
+    lenisRef.current = lenis
+
+    const syncScroll = () => {
+      const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight)
+      journey.setProgress(window.scrollY / maxScroll)
+    }
+
+    lenis.on('scroll', syncScroll)
+    window.addEventListener('resize', syncScroll)
+    syncScroll()
+
+    let rafId = 0
+    const raf = (time: number) => {
+      lenis.raf(time)
+      rafId = requestAnimationFrame(raf)
+    }
+    rafId = requestAnimationFrame(raf)
+
+    return () => {
+      cancelAnimationFrame(rafId)
+      window.removeEventListener('resize', syncScroll)
+      lenis.destroy()
+      lenisRef.current = null
+    }
+  }, [])
+
+  // Pause background 3D scroll behind the loader and while the 8-project drawer is open
+  useEffect(() => {
+    if (drawerOpen || stage === 'loading') {
+      lenisRef.current?.stop()
+      document.body.style.overflow = 'hidden'
+    } else {
+      lenisRef.current?.start()
+      document.body.style.overflow = ''
+    }
+  }, [drawerOpen, stage])
+
+  const jumpToSegment = useCallback((id: SegmentId) => {
+    const localTarget =
+      id === 'hero'
+        ? 0
+        : id === 'worldWeb' || id === 'worldAi'
+          ? 0.65
+          : id === 'routeMap'
+            ? 0.48
+            : id === 'kelok9'
+              ? 0.35
+              : id === 'worldRoblox'
+                ? 0.25
+                : id === 'bridge'
+                  ? 0.12
+                  : id === 'boyolali'
+                    ? 0.25
+                    : id === 'roomAbout'
+                      ? 0.58
+                      : 0.92
+    const p = progressOf(id, localTarget)
+    const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight)
+    const y = p * maxScroll
+    if (lenisRef.current) {
+      lenisRef.current.scrollTo(y, { duration: 1.55 })
+    } else {
+      window.scrollTo({ top: y, behavior: 'smooth' })
+    }
+  }, [])
+
+  const openProjects = useCallback((projectId?: string) => {
+    setDrawerProjectId(projectId)
+    setDrawerOpen(true)
+  }, [])
+
+  return (
+    <AppErrorBoundary>
+      <div className="app" data-stage={stage}>
+      <Loader ready={ready} done={stage !== 'loading'} onFull={handleLoaderFull} />
+
+      {webglError ? (
+        <div className="webgl-fallback">
+          <h2>Mode 3D tidak tersedia di browser ini</h2>
+          <p>Kamu tetap bisa menjelajahi seluruh 8 proyek Ael lewat arsip interaktif.</p>
+          <button type="button" className="btn btn--primary" onClick={() => openProjects()}>
+            Buka Semua Proyek (8)
+          </button>
+        </div>
+      ) : (
+        <canvas ref={canvasRef} className="stage-canvas" aria-label="Dunia 3D Kepulauan Diorama Ael" />
+      )}
+
+      <BuildLabels />
+      <Nav onJump={jumpToSegment} onOpenProjects={() => openProjects()} />
+
+      <main className="ui-overlay">
+        <Captions
+          onJump={jumpToSegment}
+          onOpenProjects={openProjects}
+          onToast={showToast}
+        />
+      </main>
+
+      <GramofonHud />
+
+      <ProjectDrawer
+        open={drawerOpen}
+        initialProjectId={drawerProjectId}
+        onClose={() => setDrawerOpen(false)}
+      />
+
+      {toast && (
+        <div className="toast" role="status" aria-live="polite">
+          {toast}
+        </div>
+      )}
+
+      {/* Scroll runway driving the entire 3D camera journey */}
+      <div className="scroll-runway" style={{ height: `${TOTAL_VH}vh` }} aria-hidden="true" />
+      </div>
+    </AppErrorBoundary>
+  )
+}
