@@ -1,7 +1,6 @@
 import { BUILD_WINDOW, buildProgress, STAGES, stageAt, stageShare } from '../film/buildStages'
 import { gateAhead } from '../scenes/caveLayout'
 import {
-  Award,
   Check,
   Copy,
   ExternalLink,
@@ -14,7 +13,6 @@ import {
   projectAt,
   PROJECT_PLACES,
   whatsappUrl,
-  type CertificateItem,
   type ProjectPlace,
 } from '../data/profile'
 import { useJourney, type SegmentId } from '../film/journey'
@@ -274,19 +272,21 @@ const SCHOOL = [...PROFILE.education].reverse()
 function BoyolaliCaption() {
   const local = useJourney((s) => (s.segment === 'boyolali' ? s.local : -1))
   const active = local >= 0.05 && local <= 0.94
-  const showCerts = local >= BUILD_WINDOW.boyolali[1] + 0.06
+  const showProjects = local >= BUILD_WINDOW.boyolali[1] + 0.06
   const progress = buildProgress('boyolali', Math.max(0, local))
   const stage = stageAt(progress)
   const birth = PROFILE.boyolaliNotes[0]
   const now = stage === 0 ? { title: 'Lahir di Bekasi', detail: birth.desc } : SCHOOL[Math.min(SCHOOL.length - 1, stage - 1)]
-  const [selectedCert, setSelectedCert] = useState<CertificateItem | null>(null)
 
   return (
     <>
       <div className={`world-shade ${active ? 'is-on' : ''}`} aria-hidden="true" />
-      <section className={`cap cap--left cap--clear ${active ? 'is-on' : ''}`} aria-hidden={!active}>
+      <section
+        className={`cap cap--left cap--clear ${showProjects ? 'cap--index' : ''} ${active ? 'is-on' : ''}`}
+        aria-hidden={!active}
+      >
         <p className="clear-eyebrow">Jam Gadang, Bukittinggi · {HOURS.jamGadang.clock} WIB</p>
-        {!showCerts ? (
+        {!showProjects ? (
           <>
             <h2 className="clear-title clear-title--md">Lahir di Bekasi, darah Padang, tumbuh di Boyolali</h2>
             <p className="clear-text">{PROFILE.identity.aboutParagraphs[0]}</p>
@@ -298,48 +298,46 @@ function BoyolaliCaption() {
           </>
         ) : (
           <>
-            <h2 className="clear-title clear-title--sm">Pendidikan &amp; Sertifikat</h2>
-            <ol className="clear-list">
-              {PROFILE.education.map((ed) => (
-                <li key={ed.title}>
-                  <strong>{ed.title}</strong>
-                  <span>{ed.detail}</span>
-                </li>
-              ))}
+            <h2 className="clear-title clear-title--sm project-index-title">Semua Proyek Saya</h2>
+            <p className="clear-text">
+              Klik proyek bertanda <ExternalLink size={14} aria-label="tautan" /> untuk membuka live demonya.
+            </p>
+            <ol className="project-index">
+              {PROFILE.projects.map((p) => {
+                const [kind, ...rest] = p.kind.split(' · ')
+                const row = (
+                  <>
+                    <span>{p.number}</span>
+                    <strong>{p.title}</strong>
+                    {p.demo && <ExternalLink size={14} aria-hidden="true" />}
+                    <small>
+                      {kind}
+                      {rest.length > 0 && <i> · {rest.join(' · ')}</i>}
+                    </small>
+                  </>
+                )
+                return (
+                  <li key={p.id}>
+                    {p.demo ? (
+                      <a
+                        className="project-index__row"
+                        href={p.demo}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`${p.title}, buka live demo di tab baru`}
+                      >
+                        {row}
+                      </a>
+                    ) : (
+                      <div className="project-index__row">{row}</div>
+                    )}
+                  </li>
+                )
+              })}
             </ol>
-            <div className="cert-mini-grid">
-              {PROFILE.certificates.map((c) => (
-                <button key={c.id} type="button" className="cert-pill" onClick={() => setSelectedCert(c)}>
-                  <span>{c.number}</span>
-                  <b>{c.title}</b>
-                </button>
-              ))}
-            </div>
           </>
         )}
       </section>
-
-      {selectedCert && (
-        <div className="modal-backdrop" onClick={() => setSelectedCert(null)}>
-          <div className="modal-card modal-card--sm" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-head">
-              <span className="eyebrow-inline">
-                Sertifikat {selectedCert.number} · {selectedCert.category}
-              </span>
-              <button type="button" className="icon-btn" onClick={() => setSelectedCert(null)}>
-                ✕
-              </button>
-            </div>
-            <div className="cert-preview">
-              <Award size={36} />
-              <p className="cert-preview__sub">CERTIFICATE</p>
-              <h3>{selectedCert.title}</h3>
-              <span className="badge">{selectedCert.issuer}</span>
-            </div>
-            <p className="body-text">{selectedCert.description}</p>
-          </div>
-        </div>
-      )}
     </>
   )
 }

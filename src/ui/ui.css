@@ -403,9 +403,11 @@ ul {
   top: 50%;
   width: min(460px, calc(100vw - 40px));
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
   transform: translateY(calc(-50% + 26px)) scale(0.98);
-  transition: opacity 0.55s var(--ease), transform 0.7s var(--ease);
+  /* Hidden captions lie on top of each other: once faded out they may not catch clicks or keyboard focus */
+  transition: opacity 0.55s var(--ease), transform 0.7s var(--ease), visibility 0s 0.55s;
 }
 
 .cap--left {
@@ -418,8 +420,10 @@ ul {
 
 .cap.is-on {
   opacity: 1;
+  visibility: visible;
   pointer-events: auto;
   transform: translateY(-50%) scale(1);
+  transition: opacity 0.55s var(--ease), transform 0.7s var(--ease), visibility 0s;
 }
 
 /* ---------- Editorial Frameless First-Page Hero (mirrors alwahibiwafi.my.id) ---------- */
@@ -867,21 +871,83 @@ ul {
   margin-top: 20px;
 }
 
-.clear-list {
-  display: grid;
-  gap: 12px;
-  margin: 6px 0 20px;
+.cap--index {
+  width: min(480px, calc(100vw - 44px));
 }
 
-.clear-list strong {
-  display: block;
-  font-size: 0.98rem;
+.cap--index .clear-text svg {
+  vertical-align: -2px;
+  color: var(--accent-ink);
+}
+
+.project-index-title {
+  margin-bottom: 6px;
+}
+
+.project-index {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 20px;
+  margin-top: 16px;
+}
+
+.project-index__row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 10px;
+  align-content: start;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 0;
+}
+
+.project-index span {
+  font-size: 0.86rem;
+  font-weight: 600;
+  line-height: 1.35rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-ink);
+}
+
+.project-index strong {
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.35rem;
   color: #ffffff;
 }
 
-.clear-list span {
-  font-size: 0.86rem;
+.project-index svg {
+  grid-column: 1;
+  margin-top: 1px;
+  color: var(--accent-ink);
+}
+
+/* Only projects with a live demo are links */
+a.project-index__row strong {
+  text-decoration: underline rgba(141, 184, 255, 0.55);
+  text-underline-offset: 4px;
+  transition: text-decoration-color 0.2s, color 0.2s;
+}
+
+a.project-index__row:hover strong {
+  color: var(--accent-ink);
+  text-decoration-color: var(--accent-ink);
+}
+
+a.project-index__row:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 3px;
+}
+
+.project-index small {
+  grid-column: 2;
+  font-size: 0.82rem;
+  line-height: 1.35;
   color: #d3dcec;
+}
+
+.project-index small i {
+  font-style: normal;
 }
 
 /* ---------- Building stages called out in the scene ---------- */
@@ -1058,42 +1124,6 @@ ul {
 .timeline span {
   font-size: 0.77rem;
   color: var(--muted);
-}
-
-.cert-mini-wrap {
-  padding-top: 12px;
-  border-top: 1px solid var(--border);
-}
-
-.cert-mini-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-  margin-top: 8px;
-}
-
-.cert-pill {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.04);
-  text-align: left;
-  font-size: 0.76rem;
-  transition: border-color 0.2s, background 0.2s;
-}
-
-.cert-pill:hover {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-
-.cert-pill span {
-  font-family: var(--font-mono);
-  font-size: 0.65rem;
-  color: var(--accent-ink);
 }
 
 /* ---------- Contact Grid ---------- */
@@ -1301,8 +1331,7 @@ ul {
 }
 
 /* ---------- Project Drawer (All 8 Projects) ---------- */
-.drawer-backdrop,
-.modal-backdrop {
+.drawer-backdrop {
   position: fixed;
   inset: 0;
   z-index: 60;
@@ -1311,12 +1340,6 @@ ul {
   display: flex;
   justify-content: flex-end;
   pointer-events: auto;
-}
-
-.modal-backdrop {
-  justify-content: center;
-  align-items: center;
-  padding: 20px;
 }
 
 .drawer {
@@ -1562,50 +1585,7 @@ ul {
   margin-bottom: 12px;
 }
 
-/* ---------- Small Certificate Modal & Misc ---------- */
-.modal-card {
-  width: min(460px, 100%);
-  padding: 22px;
-  border-radius: 22px;
-  background: #10182a;
-  border: 1px solid var(--border-hi);
-}
-
-.modal-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 16px;
-}
-
-.cert-preview {
-  padding: 28px 20px;
-  border-radius: 16px;
-  border: 1px dashed rgba(59, 130, 246, 0.45);
-  background: rgba(59, 130, 246, 0.06);
-  text-align: center;
-  display: grid;
-  justify-items: center;
-  gap: 6px;
-  margin-bottom: 14px;
-  color: #c3d9ff;
-}
-
-.cert-preview__sub {
-  font-family: var(--font-mono);
-  font-size: 0.64rem;
-  letter-spacing: 0.25em;
-  color: var(--dim);
-}
-
-.cert-preview h3 {
-  font-family: var(--font-serif);
-  font-style: italic;
-  font-weight: 400;
-  font-size: 1.8rem;
-  color: var(--text);
-}
-
+/* ---------- Misc ---------- */
 .icon-btn {
   display: grid;
   place-items: center;
@@ -1681,6 +1661,10 @@ ul {
   .cap--clear {
     max-height: 47dvh;
   }
+  .cap--index {
+    width: auto;
+    max-height: 56dvh;
+  }
   .stage-bars {
     margin: 12px 0 10px;
   }
@@ -1724,13 +1708,39 @@ ul {
   }
 }
 
+/* Phones: all eight projects stay in view under the tower, so only the first word group of the kind is shown */
+@media (max-width: 560px) {
+  .project-index {
+    gap: 2px 14px;
+    margin-top: 8px;
+  }
+  .project-index__row {
+    min-height: 44px;
+    padding: 4px 0;
+    column-gap: 8px;
+  }
+  .project-index strong {
+    font-size: 0.9rem;
+    line-height: 1.25;
+  }
+  .project-index span {
+    font-size: 0.8rem;
+    line-height: 1.175rem;
+  }
+  .project-index small {
+    font-size: 0.78rem;
+  }
+  .project-index small i {
+    display: none;
+  }
+}
+
 /* ---------- Clean Editorial Contact Ending (alwahibiwafi.my.id style) ---------- */
 .cap--contact-clean {
   width: min(520px, 46vw);
 }
 
 .contact-editorial {
-  pointer-events: auto;
   text-shadow: 0 2px 18px rgba(4, 8, 18, 0.55);
 }
 

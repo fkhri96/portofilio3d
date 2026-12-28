@@ -26,7 +26,8 @@ export interface Project {
   /** Left out when no picture of the project exists; its title is set on the cover instead */
   image?: string
   shots?: ProjectShot[]
-  demo?: string
+  /** Address of the live demo; empty until there is one, and then the project is not a link */
+  demo: string
   repo?: string
   badge: string
   /** The place on the journey that tells this project's story */
@@ -189,6 +190,7 @@ export const PROFILE = {
         'Alur beli hingga pembayaran terverifikasi otomatis dengan struktur API yang bersih dan mudah dikembangkan.',
       tech: ['Laravel', 'REST API', 'React', 'Midtrans', 'MySQL'],
       image: '/assets/projects/aelstr.jpg',
+      demo: '',
       repo: 'https://github.com/fkhri96',
       badge: 'Web App',
       place: 'kelok9',
@@ -223,6 +225,7 @@ export const PROFILE = {
         { src: '/assets/projects/treasure-hunting/bengkel-garo.jpg', caption: 'In-game · Bengkel Garo saat fase Site Sealed' },
         { src: '/assets/projects/treasure-hunting/dialog-supri.jpg', caption: 'In-game · dialog Supri: titip, ambil & upgrade Gudang' },
       ],
+      demo: '',
       badge: 'Kolaborasi',
       place: 'worldRoblox',
     },
@@ -241,6 +244,7 @@ export const PROFILE = {
       result:
         'Loop permainan santai yang lengkap dan arsitektur skrip yang rapi untuk dikembangkan bersama.',
       tech: ['Lua (Luau)', 'Roblox Studio', 'Rojo', 'Map Design'],
+      demo: '',
       repo: 'https://github.com/fkhri96/kampun-pancing-dan-tani-roblox',
       badge: 'Game',
     },
@@ -260,6 +264,7 @@ export const PROFILE = {
         'Warga lebih mudah mengakses info desa dan perangkat desa punya panel manajemen terpusat.',
       tech: ['Laravel', 'MySQL', 'Bootstrap'],
       image: '/assets/projects/lapor_desa.jpg',
+      demo: '',
       repo: 'https://github.com/fkhri96',
       badge: 'Source',
     },
@@ -279,6 +284,7 @@ export const PROFILE = {
         'Catatan kegiatan mengajar tersusun rapi per tanggal dan mudah ditinjau ulang kapan saja.',
       tech: ['Laravel', 'MySQL', 'Bootstrap'],
       image: '/assets/projects/catatanguru.jpg',
+      demo: '',
       repo: 'https://github.com/fkhri96',
       badge: 'Source',
     },
@@ -297,6 +303,7 @@ export const PROFILE = {
       result:
         'Pelacakan gestur mulus di 30 FPS dengan visualisasi responsif mengikuti gerakan jari.',
       tech: ['Python', 'OpenCV', 'MediaPipe'],
+      demo: '',
       repo: 'https://github.com/fkhri96',
       badge: 'Eksperimen',
     },
