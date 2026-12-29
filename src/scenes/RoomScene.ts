@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { lookAround, type LookPlace } from '../engine/lookAround'
 import { getMaterials } from '../engine/materials'
 import { ENTRY, through } from '../film/entry'
 import { EXIT } from '../film/exit'
@@ -6,9 +7,10 @@ import { musicBus } from '../film/journey'
 import { createCanvasTexture } from '../islands/kit'
 import { gltfLoader, photoTexture } from '../world/PhotoAssets'
 import type { Window3D } from './CircuitScene'
+import { visitorDevice, type Device } from './room/device'
 import { KEYBOARD } from './room/keyboard'
 import { MUG } from './room/layout'
-import { POWER_ON_SECONDS, powerAt } from './room/powerOn'
+import { POWER_ON_SECONDS, powerAt, switchedAt } from './room/powerOn'
 import { bindBakedRoomMaterial, deskLights, pictureLights, roomSurface, type RoomBake, type SpillUniforms } from './room/roomMaterials'
 import { ScreenGate } from './room/ScreenGate'
 import { TypingScreen } from './room/TypingScreen'
@@ -33,18 +35,9 @@ const RUSH = 2.6
 const LIGHT_AT = { certificate: 0.262, polaroids: 0.232, portrait: 0.2 }
 const DIM_AT = 0.78
 
-type Device = 'monitor' | 'laptop' | 'phone'
-
-/** Which display on the desk stands in for the one the visitor is holding */
-function visitorDevice(): Device {
-  const w = window.innerWidth
-  const h = window.innerHeight
-  const short = Math.min(w, h)
-  const long = Math.max(w, h)
-  if (short < 600) return w <= h ? 'phone' : 'monitor'
-  if (w <= h) return w <= 1100 ? 'laptop' : 'monitor'
-  return long <= 1400 && window.matchMedia('(pointer: coarse)').matches ? 'laptop' : 'monitor'
-}
+/** From the desk as far as the windows and the photo wall, from the pictures as far as the windows; behind that the walls are bare */
+const AT_DESK: LookPlace = { left: 105, right: 105, up: 45, down: 50 }
+const AT_WALL: LookPlace = { left: 34, right: 135, up: 45, down: 50 }
 
 interface Shot {
   pos: THREE.Vector3
@@ -88,6 +81,9 @@ export class RoomScene {
   /** Seconds since the room began to come on */
   private since = Infinity
   private lastEnding = -1
+  private lampOn = true
+  /** Seconds since the lamp was last switched */
+  private lampSince = Infinity
   /** Metres per ENTRY unit at which the camera goes through the glass */
   private speed = 0.045
   private readonly curPos = new THREE.Vector3(-0.55, 1.36, 2.45)
@@ -380,11 +376,29 @@ export class RoomScene {
     this.screen.restart(1.15)
   }
 
+  /** Switches the desk lamp by hand, once the room has come on */
+  toggleLamp() {
+    if (this.since !== Infinity) return
+    this.lampOn = !this.lampOn
+    this.lampSince = 0
+  }
+
   private powerOn(dt: number) {
-    if (this.since === Infinity) return
-    this.since += dt
-    const [shelf, lamp, displays] = this.since < POWER_ON_SECONDS ? powerAt(this.since) : [1, 1, 1]
-    if (this.since >= POWER_ON_SECONDS) this.since = Infinity
+    if (this.since !== Infinity) {
+      this.since += dt
+      const [shelf, lamp, displays] = this.since < POWER_ON_SECONDS ? powerAt(this.since) : [1, 1, 1]
+      if (this.since >= POWER_ON_SECONDS) this.since = Infinity
+      this.shineBy(shelf, lamp, displays)
+    } else if (this.lampSince !== Infinity) {
+      this.lampSince += dt
+      const level = switchedAt(this.lampSince)
+      this.shineBy(1, this.lampOn ? level : 1 - Math.min(1, this.lampSince / 0.14), 1)
+      if (level >= 1) this.lampSince = Infinity
+    }
+  }
+
+  /** How bright strip, lamp and displays are, and all that hangs on it */
+  private shineBy(shelf: number, lamp: number, displays: number) {
     const v = deskLights.value.set(shelf, lamp, displays)
     for (const s of this.shining) s.mat.color.copy(s.full).multiplyScalar(0.003 + 0.997 * v.getComponent(s.lamp))
     for (const h of this.halos) h.sprite.material.opacity = h.opacity * lamp
@@ -426,7 +440,7 @@ export class RoomScene {
     }
   }
 
-  private place(shot: Shot, fov: number, shiftX: number, shiftY: number) {
+  private place(shot: Shot, fov: number, shiftX: number, shiftY: number, look = AT_DESK) {
     const w = window.innerWidth
     const h = window.innerHeight
     this.camera.position.copy(shot.pos)
@@ -435,6 +449,7 @@ export class RoomScene {
     this.camera.fov = fov
     this.camera.setViewOffset(w, h, w * shiftX, h * shiftY, w, h)
     this.camera.updateProjectionMatrix()
+    lookAround.apply(this.camera, look)
   }
 
   /** Desk seen from the reading position; phones and tablets stand close to their own display */
@@ -570,7 +585,7 @@ export class RoomScene {
     const t = 0.15 + (vh - EXIT.desk[1]) / 380
     this.switchPictureLights(dt, t)
     // Someone who jumped here during the opening finds every lamp on
-    this.powerOn(POWER_ON_SECONDS)
+    this.powerOn(this.since === Infinity ? dt : POWER_ON_SECONDS)
     const desk: Shot = this.device !== 'monitor'
       ? this.heroShot(isPortrait)
       : { pos: new THREE.Vector3(-0.42, 1.3, 2.16), look: new THREE.Vector3(0.76, 1.08, 0.34) }
@@ -624,6 +639,7 @@ export class RoomScene {
       THREE.MathUtils.lerp(DIVE_FOV, roomFov, smooth(0, 1, out)),
       isPortrait ? 0 : -0.12 * contact,
       isPortrait ? 0.17 * contact : 0,
+      t > 0.21 && t < 0.72 ? AT_WALL : AT_DESK,
     )
 
     const clear = inside ? 1 - through(EXIT.close, vh) : 0

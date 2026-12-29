@@ -3,7 +3,8 @@ import { Component, useCallback, useEffect, useRef, useState, type ReactNode } f
 import { PROFILE, type CertificateItem } from './data/profile'
 import { Director } from './engine/Director'
 import { trackLoading } from './engine/loading'
-import { TOTAL_VH, journey, progressOf, type SegmentId } from './film/journey'
+import { TOTAL_VH, journey, musicBus, progressOf, type SegmentId } from './film/journey'
+import type { Spot } from './film/spots'
 import { BuildLabels } from './ui/BuildLabels'
 import { Captions } from './ui/Captions'
 import { CertificateViewer } from './ui/CertificateViewer'
@@ -11,7 +12,9 @@ import { GramofonHud } from './ui/GramofonHud'
 import { Loader } from './ui/Loader'
 import { Nav } from './ui/Nav'
 import { ProjectDrawer } from './ui/ProjectDrawer'
+import { LookHint, Spots } from './ui/Spots'
 import { OPENING_MS, playOpening } from './ui/opening'
+import { useLookAround } from './ui/useLookAround'
 
 class AppErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
   state = { hasError: false }
@@ -138,6 +141,15 @@ export default function App() {
     }
   }, [drawerOpen, certificate, stage])
 
+  /** Goes along the page to a share of it; longer ways start and end gently, so that what lies between can be seen */
+  const travel = useCallback((progress: number, seconds: number) => {
+    const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight)
+    const y = progress * maxScroll
+    if (!lenisRef.current) return window.scrollTo({ top: y, behavior: 'smooth' })
+    const gentle = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (2 - 2 * t) ** 2 / 2)
+    lenisRef.current.scrollTo(y, seconds > 2 ? { duration: seconds, easing: gentle } : { duration: seconds })
+  }, [])
+
   const jumpToSegment = useCallback((id: SegmentId) => {
     const localTarget =
       id === 'hero'
@@ -157,15 +169,8 @@ export default function App() {
                     : id === 'roomAbout'
                       ? 0.67
                       : 0.92
-    const p = progressOf(id, localTarget)
-    const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight)
-    const y = p * maxScroll
-    if (lenisRef.current) {
-      lenisRef.current.scrollTo(y, { duration: 1.55 })
-    } else {
-      window.scrollTo({ top: y, behavior: 'smooth' })
-    }
-  }, [])
+    travel(progressOf(id, localTarget), 1.55)
+  }, [travel])
 
   const openProjects = useCallback((projectId?: string) => {
     setDrawerProjectId(projectId)
@@ -176,6 +181,21 @@ export default function App() {
     setCertificate(PROFILE.certificates.find((c) => c.id === id) ?? null)
   }, [])
   const closeCertificate = useCallback(() => setCertificate(null), [])
+
+  /** What happens when something in one of the places is clicked */
+  const handleSpot = useCallback(
+    ({ does }: Spot) => {
+      if ('project' in does) openProjects(does.project)
+      else if ('certificate' in does) openCertificate(does.certificate)
+      else if ('link' in does) window.open(does.link, '_blank', 'noopener,noreferrer')
+      else if ('go' in does) travel(progressOf(does.go, does.local), does.seconds)
+      else if (does.toggle === 'lamp') directorRef.current?.toggleLamp()
+      else musicBus.set({ panelOpen: !musicBus.get().panelOpen })
+    },
+    [openProjects, openCertificate, travel],
+  )
+  const explorable = stage === 'open' && !drawerOpen && !certificate && !webglError
+  useLookAround(directorRef, explorable, handleSpot)
 
   return (
     <AppErrorBoundary>
@@ -205,6 +225,9 @@ export default function App() {
           onToast={showToast}
         />
       </main>
+
+      <Spots enabled={explorable} onUse={handleSpot} />
+      <LookHint enabled={explorable} />
 
       <GramofonHud />
 

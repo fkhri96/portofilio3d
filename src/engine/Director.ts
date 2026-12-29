@@ -1,8 +1,10 @@
 import * as THREE from 'three'
 import { passageAt } from '../film/crossings'
 import { ENTRY, through } from '../film/entry'
+import { lookAround } from './lookAround'
 import { EXIT } from '../film/exit'
 import { segmentRange, TOTAL_VH } from '../film/journey'
+import { placeSpots, spotUnder, type Spot } from '../film/spots'
 import { BaburaiScene } from '../scenes/BaburaiScene'
 import { BoyolaliComplexScene } from '../scenes/BoyolaliComplexScene'
 import { CaveTunnelScene } from '../scenes/CaveTunnelScene'
@@ -46,6 +48,9 @@ export class Director {
   private readonly getProgress: () => number
   private rafId = 0
   private lastTime = 0
+  private lastVh = 0
+  /** The place drawn last and the camera it was seen with */
+  private view: { place: string; camera: THREE.PerspectiveCamera }
   private elapsed = 0
   private pointerX = 0
   private pointerY = 0
@@ -96,6 +101,7 @@ export class Director {
 
     // Scene 1 & Ending: Dual-Mood Developer Room (Night Opening + Morning Photo-Wall & Contact Ending)
     this.room = new RoomScene()
+    this.view = { place: 'room', camera: this.room.camera }
 
     // The way into the first world leads through the display and over a circuit board
     this.circuit = new CircuitScene(isMobile)
@@ -232,6 +238,15 @@ export class Director {
     this.wordsFor = null
   }
 
+  /** The thing at a point of the window that can be clicked */
+  spotAt(x: number, y: number): Spot | null {
+    return lookAround.free > 0.5 ? spotUnder(this.view.place, this.view.camera, this.lastVh, x, y) : null
+  }
+
+  toggleLamp() {
+    this.room.toggleLamp()
+  }
+
   startIntro() {
     this.room.startIntro()
     this.opening.from = performance.now()
@@ -365,6 +380,13 @@ export class Director {
     renderer.render(room.scene, room.camera)
   }
 
+  /** Where the camera has to meet another one exactly, or goes through a glass, nobody may turn it */
+  private roomToLook(vh: number): number {
+    const inRoom = 1 - smooth(ENTRY.dive[0] - 46, ENTRY.dive[0] - 6, vh)
+    const outside = smooth(ENTRY.arrival[1], ENTRY.arrival[1] + 14, vh) * (1 - smooth(EXIT.approach[0] - 12, EXIT.approach[0] + 6, vh))
+    return Math.max(inRoom, outside, smooth(EXIT.desk[1] - 6, EXIT.desk[1] + 8, vh))
+  }
+
   /** Draws a world into the texture behind the display glass */
   private renderPortal(world: BakedWorld) {
     this.renderer.setRenderTarget(this.portal)
@@ -382,7 +404,7 @@ export class Director {
   }
 
   private readonly onPointerMove = (e: PointerEvent) => {
-    if (e.pointerType !== 'mouse') return
+    if (e.pointerType !== 'mouse' || lookAround.held) return
     this.targetPointerX = (e.clientX / window.innerWidth - 0.5) * 2
     this.targetPointerY = -(e.clientY / window.innerHeight - 0.5) * 2
   }
@@ -411,8 +433,12 @@ export class Director {
       this.pointerY += (this.targetPointerY - this.pointerY) * damp
 
       const p = this.getProgress()
-      show(p, dt, window.innerWidth <= window.innerHeight)
+      const vh = p * TOTAL_VH
       const passage = passageAt(p)
+      lookAround.update(dt, Math.abs(vh - this.lastVh), this.roomToLook(vh) * (1 - (passage?.amount ?? 0)))
+      this.lastVh = vh
+      show(p, dt, window.innerWidth <= window.innerHeight)
+      placeSpots(this.view.place, this.view.camera, vh, lookAround.free > 0.5)
       if (passage) {
         const { before, after, fall } = passage.crossing
         this.clouds.draw(this.renderer, passage.amount, passage.passed, before, after, this.elapsed, fall)
@@ -425,6 +451,7 @@ export class Director {
       const vh = p * TOTAL_VH
       if (vh < ENTRY.arrival[1]) {
         this.enter(vh, dt, isPortrait)
+        this.view = { place: 'room', camera: this.room.camera }
         return
       }
 
@@ -433,6 +460,7 @@ export class Director {
         const t = (p - kompleksRange.start) / Math.max(1e-5, kompleksRange.end - kompleksRange.start)
         this.kompleks.update(t, this.elapsed, dt, this.pointerX, this.pointerY, isPortrait)
         this.draw(this.kompleks)
+        this.view = { place: 'kompleks', camera: this.kompleks.camera }
         return
       }
 
@@ -441,6 +469,7 @@ export class Director {
         const t = (p - simpangRange.start) / Math.max(1e-5, simpangRange.end - simpangRange.start)
         this.simpang.update(t, this.elapsed, dt, this.pointerX, this.pointerY, isPortrait)
         this.draw(this.simpang)
+        this.view = { place: 'simpang', camera: this.simpang.camera }
         return
       }
 
@@ -450,6 +479,7 @@ export class Director {
         this.renderer.toneMappingExposure = 1
         this.routeMap.update(mapT, this.elapsed, dt, this.pointerX, this.pointerY, isPortrait)
         this.renderer.render(this.routeMap.scene, this.routeMap.camera)
+        this.view = { place: 'routeMap', camera: this.routeMap.camera }
         return
       }
 
@@ -458,6 +488,7 @@ export class Director {
         const t = (p - fallsRange.start) / Math.max(1e-5, fallsRange.end - fallsRange.start)
         this.waterfall.update(t, this.elapsed, dt, this.pointerX, this.pointerY, isPortrait)
         this.draw(this.waterfall)
+        this.view = { place: 'waterfall', camera: this.waterfall.camera }
         return
       }
 
@@ -467,6 +498,7 @@ export class Director {
         this.renderer.toneMappingExposure = 1.08
         this.cave.update(t, this.elapsed, dt, this.pointerX, this.pointerY, isPortrait)
         this.renderer.render(this.cave.scene, this.cave.camera)
+        this.view = { place: 'cave', camera: this.cave.camera }
         return
       }
 
@@ -479,12 +511,14 @@ export class Director {
         // Eyes used to the cave need a moment outside
         this.draw(this.jamGadang, 1 + 0.9 * Math.pow(Math.max(0, 1 - t / 0.076), 2))
         if (turn > 0) this.changeClock(vh, scale)
+        this.view = { place: 'jamGadang', camera: this.jamGadang.camera }
         return
       }
 
       // 6. Out of the computer and along the photo wall (`roomAbout` + `contact`)
       if (vh >= EXIT.sweep[1]) {
         this.leave(vh, dt, isPortrait)
+        this.view = { place: 'room', camera: this.room.camera }
         return
       }
 
@@ -492,6 +526,7 @@ export class Director {
       const t = THREE.MathUtils.clamp((p - kelokRange.start) / Math.max(1e-5, kelokRange.end - kelokRange.start), 0, 1)
       this.kelok9.update(t, this.elapsed, dt, this.pointerX, this.pointerY, isPortrait)
       this.draw(this.kelok9)
+      this.view = { place: 'kelok9', camera: this.kelok9.camera }
     }
     this.rafId = requestAnimationFrame(loop)
   }

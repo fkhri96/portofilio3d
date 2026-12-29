@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { lookAround, type LookPlace } from '../engine/lookAround'
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js'
 import { PROFILE } from '../data/profile'
 import { getMaterials } from '../engine/materials'
@@ -156,6 +157,8 @@ const STREAM = {
       #include <fog_fragment>
     }`,
 }
+
+const LOOK: LookPlace = { left: 180, right: 180, up: 60, down: 50 }
 
 /**
  * The Stack: a natural limestone cave behind Air Terjun Baburai, modelled and lit in Blender.
@@ -420,6 +423,7 @@ export class CaveTunnelScene {
     if (isPortrait) cam.clearViewOffset()
     else cam.setViewOffset(w, h, -w * titleShift, 0, w, h)
     cam.updateProjectionMatrix()
+    lookAround.apply(cam, LOOK)
 
     // Light from beside the walker brings out the relief of the rock photo and its wet highlights
     this.head.position.copy(cam.position).addScaledVector(this.right, -2.4)

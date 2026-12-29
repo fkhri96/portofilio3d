@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { lookAround } from '../engine/lookAround'
 import { callOuts } from '../film/buildStages'
 import { sunLongitude } from '../film/sun'
 
@@ -378,11 +379,14 @@ export class RouteMapScene {
     const b = LEGS[i + 1]
     const raw = clamp((t - a.t) / (b.t - a.t), 0, 1)
     const u = lerp(raw, raw * raw * (3 - 2 * raw), 0.75)
-    const lon = lerp(a.lon, b.lon, u)
-    const lat = lerp(a.lat, b.lat, u)
     // Heights span two orders of magnitude, so they are travelled in proportion
     const alt = Math.exp(lerp(Math.log(a.alt), Math.log(b.alt), u))
     const back = lerp(a.back, b.back, u)
+    // The globe follows the hand, by as much ground as a pixel covers from up here
+    const perPixel = (2 * Math.hypot(alt, back) * Math.tan(degToRad(this.camera.fov) / 2)) / window.innerHeight / R
+    const dragged = lookAround.angles(perPixel, { left: 180, right: 180, up: 60, down: 60 })
+    const lat = clamp(lerp(a.lat, b.lat, u) + THREE.MathUtils.radToDeg(dragged.tilt), -70, 72)
+    const lon = lerp(a.lon, b.lon, u) - THREE.MathUtils.radToDeg(dragged.side) / Math.cos(degToRad(lat))
 
     const ground = this.height(lon, lat) * M * RISE
     onGlobe(lon, lat, R + ground * 0.6, this.target)

@@ -351,7 +351,7 @@ function RoomAboutCaption({ onOpenCertificate }: Pick<CaptionsProps, 'onOpenCert
           <strong className="cave-hud__title">
             {stage === 'cert'
               ? FRAMED.title
-              : 'Jam Gadang · Kelok 9 · Air Terjun Baburai · Simpang Siaga · Gapura Boyolali'}
+              : 'Klik fotonya untuk pergi ke tempat itu'}
           </strong>
           {stage === 'cert' && (
             <button type="button" className="btn btn--ghost" aria-haspopup="dialog" onClick={() => onOpenCertificate(FRAMED.id)}>

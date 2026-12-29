@@ -36,6 +36,7 @@ Di Boyolali, Simpang Siaga, dan Kelok 9, bangunannya tersusun sedikit demi sedik
 - Jarum Jam Gadang menunjukkan jam di perangkat pengunjung.
 - Jam Gadang juga jalan keluar dari komputer: jarum menitnya berputar satu kali, muka jamnya berganti menjadi baterai di papan sirkuit, lalu kamera terbang mundur sampai keluar dari layar.
 - Playlist Spotify bisa diputar lewat tombol piringan hitam di menu atas.
+- Tahan lalu geser untuk melihat ke segala arah di tiap tempat. Bangunan proyek, foto di dinding kamar, lampu meja, dan jam di Jam Gadang bisa diklik.
 - Tombol Classic Mode membuka [portofolio biasa saya](https://portofolio-ael.vercel.app), untuk yang ingin langsung membaca tanpa menggulir perjalanan 3D.
 - Saat halaman selesai dimuat, kamarnya masih gelap. Layar monitor, lampu rak, dan lampu meja menyala satu per satu.
 

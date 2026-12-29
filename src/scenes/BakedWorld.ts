@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { lookAround, type LookPlace } from '../engine/lookAround'
 import { getMaterials } from '../engine/materials'
 import { callOuts, STAGES } from '../film/buildStages'
 import {
@@ -125,6 +126,8 @@ export abstract class BakedWorld {
   protected readonly farGroundY: number = -0.12
   /** Share of the width the picture slides by to clear the caption card; negative moves it right */
   protected readonly captionShift: number = -0.15
+  /** How far the visitor may look about here */
+  protected readonly look: LookPlace = { left: 180, right: 180, up: 75, down: 60 }
   /** Farmland out to the mountains; off for places closed in by their own terrain */
   protected readonly farGround: boolean = true
   /** How far a narrow phone screen steps back from the subject; 1 keeps the desktop distance */
@@ -552,15 +555,15 @@ export abstract class BakedWorld {
     cam.position.addScaledVector(this.side, pointerX * 0.7)
     cam.position.y = Math.max(this.files.minHeight, cam.position.y + pointerY * 0.4)
     cam.lookAt(this.curLook)
-    this.sky.mesh.position.copy(cam.position)
 
     cam.fov = isPortrait ? fov + 14 : fov
     const ease = this.captionEase(t)
     if (isPortrait) cam.setViewOffset(w, h, 0, h * 0.14 * ease, w, h)
     else cam.setViewOffset(w, h, w * this.captionShift * ease, 0, w, h)
     cam.updateProjectionMatrix()
+    lookAround.apply(cam, this.look)
     cam.updateMatrixWorld()
-    this.forest?.update(cam, elapsed)
+    this.follow(elapsed)
     this.updateBuildings(t, damp)
   }
 }

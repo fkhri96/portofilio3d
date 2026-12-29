@@ -73,6 +73,50 @@ ul {
   z-index: 0;
 }
 
+/* The picture can be dragged; a finger that moves up or down still scrolls the page */
+.stage-canvas,
+.scroll-runway,
+.ui-overlay,
+.ui-overlay .cap,
+.spots {
+  touch-action: pan-y pinch-zoom;
+}
+
+.stage-canvas,
+.ui-overlay .cap {
+  cursor: grab;
+}
+
+.is-on-spot .stage-canvas {
+  cursor: pointer;
+}
+
+.is-looking,
+.is-looking * {
+  cursor: grabbing !important;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html {
+  overscroll-behavior-x: none;
+}
+
+/* While the visitor looks elsewhere, the copy leaves them the picture */
+.ui-overlay {
+  transition: opacity 0.35s var(--ease);
+}
+
+.is-looking .ui-overlay {
+  opacity: 0.35;
+}
+
+.is-away .ui-overlay {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.35s var(--ease), visibility 0s 0.35s;
+}
+
 .scroll-runway {
   position: relative;
   width: 100%;
@@ -514,7 +558,9 @@ ul {
 
 /* ---------- Editorial Frameless First-Page Hero (mirrors alwahibiwafi.my.id) ---------- */
 .cap--hero {
-  width: min(760px, calc(100vw - 44px));
+  /* No wider than its title: what stands beside it can be clicked */
+  width: fit-content;
+  max-width: calc(100vw - 44px);
 }
 
 .hero-editorial {
@@ -1265,6 +1311,189 @@ ul {
 }
 
 /* ---------- Building stages called out in the scene ---------- */
+/* ---------- Things in the places that can be clicked ---------- */
+.spots {
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.spot {
+  position: absolute;
+  left: -22px;
+  top: -22px;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: #ffffff;
+  pointer-events: auto;
+  transition: opacity 0.3s var(--ease), visibility 0s;
+}
+
+.spot[data-state='off'] {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.3s var(--ease), visibility 0s 0.3s;
+}
+
+.spot--quiet {
+  pointer-events: none;
+}
+
+.spot i {
+  position: absolute;
+  inset: 12px;
+  border-radius: 50%;
+  border: 2px solid #ffffff;
+  background: radial-gradient(circle, #ffffff 0 24%, rgba(37, 99, 235, 0.55) 27%);
+  box-shadow: 0 1px 10px rgba(4, 10, 26, 0.55);
+  transition: transform 0.25s var(--ease), background 0.25s;
+}
+
+/* One ring that spreads, so the eye finds the thing without a sign beside it */
+.spot i::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.75);
+  animation: spot-ring 2.6s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+}
+
+@keyframes spot-ring {
+  70%,
+  100% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+
+.spot--quiet i {
+  opacity: 0;
+}
+
+.spot span {
+  position: absolute;
+  top: 50%;
+  left: 40px;
+  display: grid;
+  gap: 1px;
+  padding: 8px 13px 9px;
+  border-radius: 8px;
+  background: rgba(6, 12, 28, 0.86);
+  text-align: left;
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-6px, -50%);
+  transition: opacity 0.2s, transform 0.25s var(--ease), visibility 0s 0.2s;
+}
+
+.spot[data-side='left'] span {
+  left: auto;
+  right: 40px;
+  transform: translate(6px, -50%);
+}
+
+.spot b {
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+
+.spot small {
+  font-size: 0.78rem;
+  color: #c6d6f2;
+}
+
+.spot:hover span,
+.spot:focus-visible span,
+.spot[data-state='hot'] span {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(0, -50%);
+  transition: opacity 0.2s, transform 0.25s var(--ease), visibility 0s;
+}
+
+.spot:hover i,
+.spot[data-state='hot'] i {
+  transform: scale(1.2);
+}
+
+.spot:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
+}
+
+.spot--quiet:focus-visible i {
+  opacity: 1;
+}
+
+.look-hint {
+  position: fixed;
+  left: 50%;
+  bottom: 26px;
+  z-index: 12;
+  transform: translate(-50%, 8px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.4s var(--ease), transform 0.4s var(--ease), visibility 0s 0.4s;
+}
+
+.look-hint.is-on {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+  transition: opacity 0.4s var(--ease), transform 0.4s var(--ease), visibility 0s;
+}
+
+.look-hint p,
+.look-hint button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid rgba(168, 196, 240, 0.32);
+  border-radius: 10px;
+  background: rgba(6, 12, 28, 0.82);
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: #f1f6ff;
+  white-space: nowrap;
+}
+
+.look-hint.is-on button {
+  pointer-events: auto;
+}
+
+.look-hint button:hover {
+  border-color: var(--accent-ink);
+  background: rgba(24, 52, 118, 0.9);
+}
+
+.look-hint button:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 3px;
+}
+
+@media (max-width: 820px), (orientation: portrait) {
+  .look-hint {
+    top: 92px;
+    bottom: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spot i::after {
+    animation: none;
+  }
+}
+
 .callouts {
   position: fixed;
   inset: 0;
