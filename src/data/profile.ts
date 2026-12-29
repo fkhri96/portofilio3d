@@ -53,16 +53,25 @@ export interface EducationItem {
   current?: boolean
 }
 
+/** One picture of a certificate; some courses hand out more than one */
+export interface CertificateSheet {
+  label: string
+  /** Name in /assets/certificates; the thumbnail has the same name in /assets/certificates/mini */
+  file: string
+  width: number
+  height: number
+  /** Public page where the issuer confirms it */
+  verify?: { at: string; url: string }
+}
+
 export interface CertificateItem {
   id: string
-  number: string
   title: string
-  category: string
   issuer: string
   description: string
-  image?: string
-  verifyUrl?: string
-  comingSoon?: boolean
+  issued: string
+  validUntil?: string
+  sheets: readonly [CertificateSheet, ...CertificateSheet[]]
 }
 
 export const PROFILE = {
@@ -370,60 +379,119 @@ export const PROFILE = {
     { name: 'Boyolali, Jawa Tengah', desc: 'Tempat tumbuh, bersekolah (SD–SMK), hingga kuliah S1 Teknik Informatika di Universitas Boyolali.' },
   ],
 
+  /** The first one also hangs framed on the wall of the room */
   certificates: [
     {
-      id: 'php-laravel',
-      number: '01',
-      title: 'PHP & Laravel',
-      category: 'Back-End',
-      issuer: 'Segera ditambahkan',
-      description: 'Slot untuk sertifikat kursus atau pelatihan PHP dan Laravel: routing, Eloquent, autentikasi, dan REST API.',
-      comingSoon: true,
+      id: 'dicoding-solid',
+      title: 'Belajar Prinsip Pemrograman SOLID',
+      issuer: 'Dicoding Indonesia',
+      description:
+        'Kelima prinsip SOLID, pilar OOP, relasi antar objek, dan ciri desain kode yang perlu dihindari. Kelas 15 jam dengan ujian akhir.',
+      issued: '29 Desember 2026',
+      validUntil: '29 Desember 2029',
+      sheets: [
+        {
+          label: 'Sertifikat',
+          file: 'dicoding-solid.webp',
+          width: 1800,
+          height: 1272,
+          verify: { at: 'Dicoding', url: 'https://www.dicoding.com/certificates/N9ZO0N14YXG5' },
+        },
+      ],
     },
     {
-      id: 'db-sql',
-      number: '02',
-      title: 'Database & SQL',
-      category: 'Database',
-      issuer: 'Segera ditambahkan',
-      description: 'Slot untuk sertifikat perancangan database relasional, MySQL, dan optimasi query SQL.',
-      comingSoon: true,
+      id: 'dicoding-java',
+      title: 'Memulai Pemrograman dengan Java',
+      issuer: 'Dicoding Indonesia',
+      description:
+        'Dasar bahasa Java, percabangan dan perulangan, collection, OOP, generic, dan exception. Kelas 15 jam dengan ujian akhir.',
+      issued: '29 Desember 2026',
+      validUntil: '29 Desember 2029',
+      sheets: [
+        {
+          label: 'Sertifikat',
+          file: 'dicoding-java.webp',
+          width: 1800,
+          height: 1272,
+          verify: { at: 'Dicoding', url: 'https://www.dicoding.com/certificates/53XEM1700PRN' },
+        },
+      ],
     },
     {
-      id: 'api-payment',
-      number: '03',
-      title: 'REST API & Payment',
-      category: 'API & Integrasi',
-      issuer: 'Segera ditambahkan',
-      description: 'Slot untuk sertifikat pembuatan REST API dan integrasi payment gateway seperti Midtrans.',
-      comingSoon: true,
+      id: 'mongodb-overview',
+      title: 'MongoDB Overview',
+      issuer: 'MongoDB',
+      description: 'Konsep inti dan arsitektur MongoDB, dari kelas “MongoDB Overview: Core Concepts and Architecture”.',
+      issued: '29 Desember 2026',
+      sheets: [
+        {
+          label: 'Sertifikat',
+          file: 'mongodb-overview.webp',
+          width: 1800,
+          height: 1274,
+          verify: { at: 'Credly', url: 'https://www.credly.com/badges/78b335e0-a755-4831-9af1-e53c2dff5d25' },
+        },
+        {
+          label: 'Badge',
+          file: 'mongodb-overview-badge.webp',
+          width: 900,
+          height: 900,
+          verify: { at: 'Credly', url: 'https://www.credly.com/badges/78b335e0-a755-4831-9af1-e53c2dff5d25' },
+        },
+      ],
     },
     {
-      id: 'git-github',
-      number: '04',
-      title: 'Git & GitHub',
-      category: 'Tools',
-      issuer: 'Segera ditambahkan',
-      description: 'Slot untuk sertifikat version control dan kolaborasi kode memakai Git dan GitHub.',
-      comingSoon: true,
+      id: 'cisco-cybersecurity',
+      title: 'Introduction to Cybersecurity',
+      issuer: 'Cisco Networking Academy',
+      description:
+        'Dasar keamanan online, ancaman dan serangan siber yang umum, cara melindungi diri, dan cara organisasi melindungi operasinya.',
+      issued: '29 Desember 2026',
+      sheets: [
+        {
+          label: 'Sertifikat',
+          file: 'cisco-cybersecurity.webp',
+          width: 1800,
+          height: 1220,
+          verify: {
+            at: 'Cisco',
+            url: 'https://www.netacad.com/recognitions/verify/bef88e61-ca5b-47a8-ac51-7cdf4b5d4ca4',
+          },
+        },
+        {
+          label: 'Rincian materi',
+          file: 'cisco-cybersecurity-credly.webp',
+          width: 1800,
+          height: 1390,
+          verify: { at: 'Credly', url: 'https://www.credly.com/badges/9613a9c1-6168-4ed2-8a42-5d59e0b19c71' },
+        },
+      ],
     },
     {
-      id: 'ai-dev',
-      number: '05',
-      title: 'AI untuk Developer',
-      category: 'AI',
-      issuer: 'Segera ditambahkan',
-      description: 'Slot untuk sertifikat pemanfaatan AI API (Gemini / OpenAI) di dalam aplikasi web.',
-      comingSoon: true,
+      id: 'kaggle-intro-to-programming',
+      title: 'Intro to Programming',
+      issuer: 'Kaggle',
+      description: 'Kelas pemula di Kaggle Learn: dasar pemrograman dengan Python.',
+      issued: '29 Desember 2026',
+      sheets: [{ label: 'Sertifikat', file: 'kaggle-intro-to-programming.webp', width: 1800, height: 1110 }],
     },
     {
-      id: 'seminar-uby',
-      number: '06',
-      title: 'Seminar & Pelatihan',
-      category: 'Kampus',
-      issuer: 'Segera ditambahkan',
-      description: 'Slot untuk sertifikat seminar, workshop, dan kegiatan teknologi di Universitas Boyolali.',
-      comingSoon: true,
+      id: 'dicoding-manajemen-proyek',
+      title: 'Belajar Dasar Manajemen Proyek',
+      issuer: 'Dicoding Indonesia',
+      description:
+        'Peran manajer proyek, siklus proyek, Waterfall dan Agile, Lean dan Six Sigma, serta struktur organisasi. Kelas 11 jam dengan ujian akhir.',
+      issued: '29 Desember 2026',
+      validUntil: '29 Desember 2029',
+      sheets: [
+        {
+          label: 'Sertifikat',
+          file: 'dicoding-manajemen-proyek.webp',
+          width: 1800,
+          height: 1272,
+          verify: { at: 'Dicoding', url: 'https://www.dicoding.com/certificates/1OP87R8L8ZQK' },
+        },
+      ],
     },
   ] as CertificateItem[],
 } as const
@@ -433,6 +501,9 @@ export function projectAt(place: ProjectPlace): Project {
   if (!found) throw new Error(`Missing project for ${place}`)
   return found
 }
+
+export const certificateImage = (sheet: CertificateSheet) => `/assets/certificates/${sheet.file}`
+export const certificateThumb = (sheet: CertificateSheet) => `/assets/certificates/mini/${sheet.file}`
 
 /** Places that tell a project, in the order the journey passes them */
 export const PROJECT_PLACES: readonly ProjectPlace[] = ['worldWeb', 'worldAi', 'kelok9', 'worldRoblox']

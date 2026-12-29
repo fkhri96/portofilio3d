@@ -80,7 +80,8 @@ export function ProjectDrawer({ open, initialProjectId, onClose }: ProjectDrawer
 
   return (
     <div className="drawer-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-label="Arsip 8 Proyek Ael">
-      <div className="drawer" onClick={(e) => e.stopPropagation()}>
+      {/* Lenis swallows the wheel while the page is paused; the list has to scroll on its own */}
+      <div className="drawer" data-lenis-prevent onClick={(e) => e.stopPropagation()}>
         <div className="drawer__head">
           <div>
             <p className="eyebrow-inline">Arsip Lengkap · {PROFILE.identity.handle}</p>

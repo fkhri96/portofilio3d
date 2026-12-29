@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import { useState } from 'react'
 import {
+  certificateThumb,
   PROFILE,
   projectAt,
   PROJECT_PLACES,
@@ -23,6 +24,7 @@ import { HOURS } from '../world/hours'
 interface CaptionsProps {
   onJump: (id: SegmentId) => void
   onOpenProjects: (projectId?: string) => void
+  onOpenCertificate: (certificateId: string) => void
   onToast: (msg: string) => void
 }
 
@@ -269,10 +271,10 @@ function RouteMapCaption() {
 
 const SCHOOL = [...PROFILE.education].reverse()
 
-function BoyolaliCaption() {
+function BoyolaliCaption({ onOpenCertificate }: Pick<CaptionsProps, 'onOpenCertificate'>) {
   const local = useJourney((s) => (s.segment === 'boyolali' ? s.local : -1))
   const active = local >= 0.05 && local <= 0.94
-  const showProjects = local >= BUILD_WINDOW.boyolali[1] + 0.06
+  const showCertificates = local >= BUILD_WINDOW.boyolali[1] + 0.06
   const progress = buildProgress('boyolali', Math.max(0, local))
   const stage = stageAt(progress)
   const birth = PROFILE.boyolaliNotes[0]
@@ -281,12 +283,13 @@ function BoyolaliCaption() {
   return (
     <>
       <div className={`world-shade ${active ? 'is-on' : ''}`} aria-hidden="true" />
+      <div className={`world-shade world-shade--list ${active && showCertificates ? 'is-on' : ''}`} aria-hidden="true" />
       <section
-        className={`cap cap--left cap--clear ${showProjects ? 'cap--index' : ''} ${active ? 'is-on' : ''}`}
+        className={`cap cap--left cap--clear ${showCertificates ? 'cap--certs' : ''} ${active ? 'is-on' : ''}`}
         aria-hidden={!active}
       >
         <p className="clear-eyebrow">Jam Gadang, Bukittinggi · {HOURS.jamGadang.clock} WIB</p>
-        {!showProjects ? (
+        {!showCertificates ? (
           <>
             <h2 className="clear-title clear-title--md">Lahir di Bekasi, darah Padang, tumbuh di Boyolali</h2>
             <p className="clear-text">{PROFILE.identity.aboutParagraphs[0]}</p>
@@ -298,43 +301,24 @@ function BoyolaliCaption() {
           </>
         ) : (
           <>
-            <h2 className="clear-title clear-title--sm project-index-title">Semua Proyek Saya</h2>
-            <p className="clear-text">
-              Klik proyek bertanda <ExternalLink size={14} aria-label="tautan" /> untuk membuka live demonya.
-            </p>
-            <ol className="project-index">
-              {PROFILE.projects.map((p) => {
-                const [kind, ...rest] = p.kind.split(' · ')
-                const row = (
-                  <>
-                    <span>{p.number}</span>
-                    <strong>{p.title}</strong>
-                    {p.demo && <ExternalLink size={14} aria-hidden="true" />}
-                    <small>
-                      {kind}
-                      {rest.length > 0 && <i> · {rest.join(' · ')}</i>}
-                    </small>
-                  </>
-                )
+            <h2 className="clear-title clear-title--sm cert-title">Sertifikat Saya</h2>
+            <p className="clear-text cert-hint">Klik salah satu untuk melihat sertifikat aslinya.</p>
+            <ul className="cert-list">
+              {PROFILE.certificates.map((c) => {
+                const [front] = c.sheets
                 return (
-                  <li key={p.id}>
-                    {p.demo ? (
-                      <a
-                        className="project-index__row"
-                        href={p.demo}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label={`${p.title}, buka live demo di tab baru`}
-                      >
-                        {row}
-                      </a>
-                    ) : (
-                      <div className="project-index__row">{row}</div>
-                    )}
+                  <li key={c.id}>
+                    <button type="button" className="cert-row" aria-haspopup="dialog" onClick={() => onOpenCertificate(c.id)}>
+                      <img src={certificateThumb(front)} width={front.width} height={front.height} alt="" />
+                      <span>
+                        <strong>{c.title}</strong>
+                        <small>{c.issuer}</small>
+                      </span>
+                    </button>
                   </li>
                 )
               })}
-            </ol>
+            </ul>
           </>
         )}
       </section>
@@ -342,28 +326,39 @@ function BoyolaliCaption() {
   )
 }
 
-function RoomAboutCaption() {
+/** The certificate in the frame on the wall */
+const FRAMED = PROFILE.certificates[0]
+
+function RoomAboutCaption({ onOpenCertificate }: Pick<CaptionsProps, 'onOpenCertificate'>) {
   const local = useJourney((s) => (s.segment === 'roomAbout' ? s.local : -1))
   const active = local >= 0.14 && local <= 0.92
-  const stage = local < 0.48 ? 'cert' : 'photos'
+  // The camera leaves the framed certificate at 0.6 and reaches the photos at 0.85
+  const stage = local < 0.68 ? 'cert' : 'photos'
 
   return (
     <section className={`cave-hud ${active ? 'is-on' : ''}`} aria-hidden={!active}>
       <div className="cave-hud__pill">
         <div className="cave-hud__top">
           <span className="eyebrow-inline">
-            {stage === 'cert' ? 'Kembali ke Kamar Ael · Sertifikat & Dedikasi' : 'Dinding Galeri · Bekasi · Padang · Boyolali'}
+            {stage === 'cert' ? `Sertifikat · ${FRAMED.issuer}` : 'Dinding Galeri · Bekasi · Padang · Boyolali'}
           </span>
-          <span className="mono-badge" style={{ borderColor: '#3b82f6', color: '#8db8ff' }}>
-            {stage === 'cert' ? 'Tentang Saya' : '5 Foto Kenangan'}
-          </span>
+          {stage === 'photos' && (
+            <span className="mono-badge" style={{ borderColor: '#3b82f6', color: '#8db8ff' }}>
+              5 Foto Kenangan
+            </span>
+          )}
         </div>
-        <div className="cave-hud__row">
+        <div className={`cave-hud__row ${stage === 'cert' ? 'cave-hud__row--action' : ''}`}>
           <strong className="cave-hud__title">
             {stage === 'cert'
-              ? 'Alhady Fakhri Algayansyah — Universitas Boyolali'
+              ? FRAMED.title
               : 'Jam Gadang · Kelok 9 · Air Terjun Baburai · Simpang Siaga · Gapura Boyolali'}
           </strong>
+          {stage === 'cert' && (
+            <button type="button" className="btn btn--ghost" aria-haspopup="dialog" onClick={() => onOpenCertificate(FRAMED.id)}>
+              Lihat {PROFILE.certificates.length} sertifikat
+            </button>
+          )}
         </div>
       </div>
     </section>
@@ -475,7 +470,7 @@ function ContactCaption({ onToast }: Pick<CaptionsProps, 'onToast'>) {
   )
 }
 
-export function Captions({ onJump, onOpenProjects, onToast }: CaptionsProps) {
+export function Captions({ onJump, onOpenProjects, onOpenCertificate, onToast }: CaptionsProps) {
   return (
     <div className="captions-layer">
       <HeroCaption onJump={onJump} />
@@ -485,8 +480,8 @@ export function Captions({ onJump, onOpenProjects, onToast }: CaptionsProps) {
       <WorldCaption place="kelok9" onOpenProjects={onOpenProjects} />
       <WorldCaption place="worldRoblox" onOpenProjects={onOpenProjects} />
       <BridgeCaption />
-      <BoyolaliCaption />
-      <RoomAboutCaption />
+      <BoyolaliCaption onOpenCertificate={onOpenCertificate} />
+      <RoomAboutCaption onOpenCertificate={onOpenCertificate} />
       <ContactCaption onToast={onToast} />
     </div>
   )

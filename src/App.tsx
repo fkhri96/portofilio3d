@@ -1,10 +1,12 @@
 import Lenis from 'lenis'
 import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { PROFILE, type CertificateItem } from './data/profile'
 import { Director } from './engine/Director'
 import { trackLoading } from './engine/loading'
 import { TOTAL_VH, journey, progressOf, type SegmentId } from './film/journey'
 import { BuildLabels } from './ui/BuildLabels'
 import { Captions } from './ui/Captions'
+import { CertificateViewer } from './ui/CertificateViewer'
 import { GramofonHud } from './ui/GramofonHud'
 import { Loader } from './ui/Loader'
 import { Nav } from './ui/Nav'
@@ -40,6 +42,7 @@ export default function App() {
   const [webglError, setWebglError] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [drawerProjectId, setDrawerProjectId] = useState<string | undefined>(undefined)
+  const [certificate, setCertificate] = useState<CertificateItem | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const toastTimer = useRef<number | undefined>(undefined)
 
@@ -122,16 +125,16 @@ export default function App() {
     }
   }, [])
 
-  // Pause background 3D scroll behind the loader and while the 8-project drawer is open
+  // Pause background 3D scroll behind the loader and while the project drawer or a certificate is open
   useEffect(() => {
-    if (drawerOpen || stage === 'loading') {
+    if (drawerOpen || certificate || stage === 'loading') {
       lenisRef.current?.stop()
       document.body.style.overflow = 'hidden'
     } else {
       lenisRef.current?.start()
       document.body.style.overflow = ''
     }
-  }, [drawerOpen, stage])
+  }, [drawerOpen, certificate, stage])
 
   const jumpToSegment = useCallback((id: SegmentId) => {
     const localTarget =
@@ -167,6 +170,11 @@ export default function App() {
     setDrawerOpen(true)
   }, [])
 
+  const openCertificate = useCallback((id: string) => {
+    setCertificate(PROFILE.certificates.find((c) => c.id === id) ?? null)
+  }, [])
+  const closeCertificate = useCallback(() => setCertificate(null), [])
+
   return (
     <AppErrorBoundary>
       <div className="app" data-stage={stage}>
@@ -191,6 +199,7 @@ export default function App() {
         <Captions
           onJump={jumpToSegment}
           onOpenProjects={openProjects}
+          onOpenCertificate={openCertificate}
           onToast={showToast}
         />
       </main>
@@ -202,6 +211,8 @@ export default function App() {
         initialProjectId={drawerProjectId}
         onClose={() => setDrawerOpen(false)}
       />
+
+      <CertificateViewer certificate={certificate} onSelect={openCertificate} onClose={closeCertificate} />
 
       {toast && (
         <div className="toast" role="status" aria-live="polite">

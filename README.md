@@ -19,7 +19,7 @@ Di Boyolali, Simpang Siaga, dan Kelok 9, bangunannya tersusun sedikit demi sedik
 | Kelok 9, Lima Puluh Kota | 10.30 | Proyek Ael Store |
 | Air Terjun Baburai, Padang Pariaman | 16.30 | Proyek Treasure Hunting |
 | Gua di balik air terjun | | Skill dan tech stack, ditulis di papan batu |
-| Jam Gadang, Bukittinggi | 18.15 | Riwayat sekolah dan daftar semua proyek |
+| Jam Gadang, Bukittinggi | 18.15 | Riwayat sekolah dan sertifikat |
 | Kembali ke kamar | | Galeri foto dan kontak |
 
 | | |

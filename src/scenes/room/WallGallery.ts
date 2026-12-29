@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { certificateImage, PROFILE } from '../../data/profile'
 import { createCanvasTexture } from '../../islands/kit'
 import { photoTexture } from '../../world/PhotoAssets'
 import { ROOM_BOUNDS } from './layout'
@@ -49,6 +50,29 @@ function frameGeometry(w: number, h: number, bar: number, depth: number) {
   return g
 }
 
+/** Puts a picture on a print, cropped to the print's shape (width / height) instead of squeezed */
+function hang(mat: THREE.MeshStandardMaterial, file: string, shape: number) {
+  new THREE.TextureLoader().load(
+    file,
+    (tex) => {
+      tex.colorSpace = THREE.SRGBColorSpace
+      tex.anisotropy = 8
+      const img = tex.image as { width: number; height: number }
+      const a = img.width / img.height / shape
+      if (a > 1) {
+        tex.repeat.x = 1 / a
+        tex.offset.x = (1 - 1 / a) / 2
+      } else {
+        tex.repeat.y = a
+        tex.offset.y = (1 - a) / 2
+      }
+      mat.map = tex
+    },
+    undefined,
+    () => undefined,
+  )
+}
+
 export class WallGallery {
   readonly group = new THREE.Group()
   private readonly surfaces: THREE.MeshStandardMaterial[] = []
@@ -76,7 +100,13 @@ export class WallGallery {
     const cert = new THREE.Group()
     cert.position.set(-1.74, 1.58, wallZ)
     cert.add(shadowPlane(0.7, 0.52, shadowTex, 0.55), new THREE.Mesh(frameGeometry(0.7, 0.52, 0.028, 0.022), oak))
-    cert.add(this.print(0.65, 0.47, this.certificateTexture(), 0.012, 0.35))
+    const blank = createCanvasTexture(8, 8, (ctx, w, h) => {
+      ctx.fillStyle = '#faf8f4'
+      ctx.fillRect(0, 0, w, h)
+    })
+    const framed = this.print(0.65, 0.47, blank, 0.012, 0.35)
+    hang(framed.material as THREE.MeshStandardMaterial, certificateImage(PROFILE.certificates[0].sheets[0]), 0.65 / 0.47)
+    cert.add(framed)
     this.group.add(cert)
 
     const paper = this.track(new THREE.MeshStandardMaterial({ color: '#f4f1ea', roughness: 0.75 }))
@@ -103,26 +133,7 @@ export class WallGallery {
       photo.position.y = 0.024
       const mat = photo.material as THREE.MeshStandardMaterial
       mat.map = this.placeholderPhoto(p.label)
-      new THREE.TextureLoader().load(
-        p.file,
-        (tex) => {
-          tex.colorSpace = THREE.SRGBColorSpace
-          tex.anisotropy = 8
-          // crop to the print's shape instead of squeezing the photo
-          const img = tex.image as { width: number; height: number }
-          const a = img.width / img.height / (0.212 / 0.205)
-          if (a > 1) {
-            tex.repeat.x = 1 / a
-            tex.offset.x = (1 - 1 / a) / 2
-          } else {
-            tex.repeat.y = a
-            tex.offset.y = (1 - a) / 2
-          }
-          mat.map = tex
-        },
-        undefined,
-        () => undefined,
-      )
+      hang(mat, p.file, 0.212 / 0.205)
       const head = new THREE.Mesh(new THREE.SphereGeometry(0.0075, 14, 10), pin)
       head.position.set(0, 0.132, 0.014)
       g.add(cap, photo, head)
@@ -231,55 +242,6 @@ export class WallGallery {
       ctx.fillStyle = '#8db8ff'
       ctx.font = `600 27px ${SANS}`
       ctx.fillText('Bekasi, Padang, Boyolali', w / 2, 656)
-    })
-  }
-
-  private certificateTexture() {
-    return createCanvasTexture(1024, 740, (ctx, w, h) => {
-      ctx.fillStyle = '#faf8f4'
-      ctx.fillRect(0, 0, w, h)
-      ctx.fillStyle = '#f1ece1'
-      ctx.fillRect(66, 58, w - 132, h - 116)
-      ctx.strokeStyle = '#2f5fc4'
-      ctx.lineWidth = 3
-      ctx.strokeRect(84, 76, w - 168, h - 152)
-      ctx.lineWidth = 1
-      ctx.strokeRect(92, 84, w - 184, h - 168)
-      ctx.textAlign = 'center'
-      ctx.fillStyle = '#2f5fc4'
-      ctx.font = `700 23px ${SANS}`
-      ctx.fillText('Universitas Boyolali, Teknik Informatika', w / 2, 154)
-      ctx.fillStyle = '#1b2743'
-      ctx.font = `800 36px ${SANS}`
-      ctx.fillText('CERTIFICATE OF ACHIEVEMENT', w / 2, 216)
-      ctx.fillStyle = '#5b6680'
-      ctx.font = `500 21px ${SANS}`
-      ctx.fillText('Diberikan atas dedikasi & karya Full-Stack Web, AI & Roblox Studio kepada', w / 2, 272)
-      ctx.fillStyle = '#0f1b38'
-      ctx.font = '700 46px Georgia, serif'
-      ctx.fillText('Alhady Fakhri Algayansyah', w / 2, 350)
-      ctx.fillStyle = '#46526e'
-      ctx.font = `600 22px ${SANS}`
-      ctx.fillText('Laravel, MySQL, React, Next.js, Gemini AI, Luau', w / 2, 414)
-      ctx.fillStyle = '#c08a3a'
-      ctx.beginPath()
-      for (let i = 0; i < 48; i++) {
-        const a = (i / 48) * Math.PI * 2
-        const r = i % 2 ? 44 : 50
-        ctx.lineTo(w / 2 + Math.cos(a) * r, 526 + Math.sin(a) * r)
-      }
-      ctx.fill()
-      ctx.strokeStyle = '#f3dba8'
-      ctx.lineWidth = 3
-      ctx.beginPath()
-      ctx.arc(w / 2, 526, 34, 0, Math.PI * 2)
-      ctx.stroke()
-      ctx.fillStyle = '#fff7e6'
-      ctx.font = '700 25px Georgia, serif'
-      ctx.fillText('AEL', w / 2, 535)
-      ctx.fillStyle = '#5b6680'
-      ctx.font = `500 19px ${SANS}`
-      ctx.fillText('Boyolali, Jawa Tengah, 2026', w / 2, 624)
     })
   }
 
