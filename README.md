@@ -4,7 +4,7 @@
 
 Portofolio web milik Alhady Fakhri Algayansyah (Ael), full-stack developer dan Roblox world builder dari Boyolali, Jawa Tengah.
 
-Isinya satu perjalanan 3D yang digerakkan oleh guliran halaman. Pengunjung mulai dari kamar saya pada malam hari, masuk ke layar monitor, lalu keluar di Boyolali, tempat saya sekolah dan kuliah. Dari sana kamera terbang ke Sumatera Barat, tanah asal orang tua saya, dan berakhir kembali di kamar.
+Isinya satu perjalanan 3D yang digerakkan oleh guliran halaman. Pengunjung mulai dari kamar saya pada malam hari, menembus layar monitor, terbang di atas papan sirkuit di dalam komputer, lalu keluar lewat gapura Boyolali, tempat saya sekolah dan kuliah. Dari sana kamera terbang ke Sumatera Barat, tanah asal orang tua saya, dan berakhir kembali di kamar.
 
 Di Boyolali, Simpang Siaga, dan Kelok 9, bangunannya tersusun sedikit demi sedikit saat halaman digulir. Lima tahap pembangunannya mengikuti cara saya mengerjakan proyek: desain UI, database, backend, frontend, lalu deploy.
 

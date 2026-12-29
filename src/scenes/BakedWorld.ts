@@ -199,6 +199,25 @@ export abstract class BakedWorld {
     this.ready = true
   }
 
+  /** Outline of the building that goes up first, for a place that shows it before this one is in view */
+  get firstDrawing(): THREE.LineSegments | null {
+    return this.builds[0]?.drawing ?? null
+  }
+
+  /** Looks at the place with the pose of another camera until the next update */
+  viewFrom(other: THREE.PerspectiveCamera, elapsed: number) {
+    const cam = this.camera
+    cam.position.copy(other.position)
+    cam.quaternion.copy(other.quaternion)
+    cam.fov = other.fov
+    cam.aspect = other.aspect
+    cam.view = other.view && { ...other.view }
+    cam.updateProjectionMatrix()
+    cam.updateMatrixWorld()
+    this.sky.mesh.position.copy(cam.position)
+    this.forest?.update(cam, elapsed)
+  }
+
   /** Called with the camera in place, right before the picture is drawn */
   beforeDraw(_renderer: THREE.WebGLRenderer): void {}
   /** Bright things around the place that only show up in reflections, on a ball of radius 10 */

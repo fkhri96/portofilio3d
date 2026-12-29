@@ -1,24 +1,30 @@
 import * as THREE from 'three'
 import { passageAt } from '../film/crossings'
-import { segmentRange } from '../film/journey'
+import { ENTRY, through } from '../film/entry'
+import { segmentRange, TOTAL_VH } from '../film/journey'
 import { BaburaiScene } from '../scenes/BaburaiScene'
 import { BoyolaliComplexScene } from '../scenes/BoyolaliComplexScene'
 import { CaveTunnelScene } from '../scenes/CaveTunnelScene'
+import { CircuitScene } from '../scenes/CircuitScene'
 import { SimpangSiagaScene } from '../scenes/SimpangSiagaScene'
 import { JamGadangScene } from '../scenes/JamGadangScene'
 import { RoomScene } from '../scenes/RoomScene'
 import { RouteMapScene } from '../scenes/RouteMapScene'
 import { Kelok9Scene } from '../scenes/Kelok9Scene'
 import type { BakedWorld } from '../scenes/BakedWorld'
+import { ArchPass } from '../world/ArchPass'
 import { CloudPass } from '../world/CloudPass'
 import { PHOTO_TONE } from '../world/Hour'
 
 /** Tone-mapping exposure per scene */
 const EXPOSURE = { night: 1.18, morning: 1.16 }
 
+const smooth = (a: number, b: number, v: number) => THREE.MathUtils.smoothstep(v, a, b)
+
 export class Director {
   readonly renderer: THREE.WebGLRenderer
   readonly room: RoomScene
+  readonly circuit: CircuitScene
   readonly routeMap: RouteMapScene
   readonly kelok9: Kelok9Scene
   readonly waterfall: BaburaiScene
@@ -27,6 +33,9 @@ export class Director {
   readonly simpang: SimpangSiagaScene
   readonly jamGadang: JamGadangScene
   private readonly clouds = new CloudPass()
+  private readonly arch = new ArchPass()
+  /** The outline of the gate, drawn over the circuit board before Boyolali is there */
+  private readonly outline = new THREE.Scene()
 
   private readonly getProgress: () => number
   private rafId = 0
@@ -52,6 +61,9 @@ export class Director {
   readonly whenReady: Promise<void>
   /** Live view of the world behind the monitor glass */
   private readonly portal: THREE.WebGLRenderTarget
+  /** The circuit board as the glass of the display shows it, pixel for pixel */
+  private readonly inside: THREE.WebGLRenderTarget
+  private wordsTaken = false
   private readonly drawing = new THREE.Vector2()
 
   constructor(canvas: HTMLCanvasElement, getProgress: () => number) {
@@ -74,6 +86,10 @@ export class Director {
 
     // Scene 1 & Ending: Dual-Mood Developer Room (Night Opening + Morning Photo-Wall & Contact Ending)
     this.room = new RoomScene()
+
+    // The way into the first world leads through the display and over a circuit board
+    this.circuit = new CircuitScene(isMobile)
+    const circuitReady = this.circuit.load(this.renderer).catch((err) => console.error('Papan sirkuit gagal dimuat.', err))
 
     // Scene 2: from orbit down to Java and Sumatra (`routeMap`: Boyolali -> Bekasi -> Padang)
     this.routeMap = new RouteMapScene(isMobile)
@@ -100,13 +116,14 @@ export class Director {
       ]),
     )
     const roomReady = this.room.load(this.renderer).catch((err) => console.error('Kamar gagal dimuat.', err))
-    this.whenReady = Promise.all([roomReady, Promise.race([kompleksReady, new Promise((r) => setTimeout(r, 9000))])]).then(() =>
-      this.warmUp(),
-    )
+    const worlds = Promise.all([kompleksReady, circuitReady])
+    this.whenReady = Promise.all([roomReady, Promise.race([worlds, new Promise((r) => setTimeout(r, 9000))])]).then(() => this.warmUp())
     this.portal = new THREE.WebGLRenderTarget(1, 1, { colorSpace: THREE.SRGBColorSpace, internalFormat: 'RGBA8', samples: isMobile ? 0 : 2 })
     // Makes three.js finish the picture exactly like it does for the canvas (tone mapping, sRGB, fog after both),
     // so the world on the glass and the world after the cut are the same pixels from the same shaders
     ;(this.portal as THREE.WebGLRenderTarget & { isXRRenderTarget: boolean }).isXRRenderTarget = true
+    this.inside = new THREE.WebGLRenderTarget(1, 1, { colorSpace: THREE.SRGBColorSpace, internalFormat: 'RGBA8', depthBuffer: false })
+    ;(this.inside as THREE.WebGLRenderTarget & { isXRRenderTarget: boolean }).isXRRenderTarget = true
     this.sizePortal()
 
     if (import.meta.env.DEV) (window as unknown as { __director?: Director }).__director = this
@@ -186,24 +203,90 @@ export class Director {
     this.renderer.getDrawingBufferSize(this.drawing)
     const k = Math.min(1, 1600 / Math.max(this.drawing.x, this.drawing.y))
     this.portal.setSize(Math.round(this.drawing.x * k), Math.round(this.drawing.y * k))
+    this.inside.setSize(this.drawing.x, this.drawing.y)
+    this.circuit.resize(this.drawing.x, this.drawing.y)
+    this.wordsTaken = false
   }
 
   startIntro() {
     this.room.startIntro()
   }
 
-  /** Compiles the shaders of both sides of the monitor while the loader still covers the canvas */
+  /** Compiles the shaders of the whole way in while the loader still covers the canvas */
   private warmUp() {
     if (this.disposed) return
-    if (this.room.ready) {
-      this.room.update(0, 0.5, 0, 0.001, 0, 0, false, this.drawing)
-      this.renderer.render(this.room.scene, this.room.camera)
+    const upright = window.innerWidth <= window.innerHeight
+    for (const vh of [ENTRY.clear[1], ENTRY.arch[1], 0]) this.enter(vh, 1, upright)
+    if (this.kompleks.ready) this.draw(this.kompleks)
+  }
+
+  /** From the desk through the glass, over the circuit board and out of the arch of the gate into Boyolali */
+  private enter(vh: number, dt: number, isPortrait: boolean) {
+    const { room, circuit, kompleks, renderer, elapsed, pointerX, pointerY } = this
+    const flight = through(ENTRY.flight, vh)
+    const clear = through(ENTRY.clear, vh)
+    const start = segmentRange('worldWeb')
+    const outside = vh > ENTRY.arch[0] && kompleks.ready
+    if (outside) kompleks.update((vh / TOTAL_VH - start.start) / (start.end - start.start), elapsed, dt, pointerX, pointerY, isPortrait)
+
+    const inside = clear > 0 && circuit.ready
+    if (inside) {
+      if (!this.wordsTaken) {
+        // Also after a jump down the page the command has been typed and answered by now
+        room.screen.update(0, 1)
+        circuit.takeWords(room.screen.texture, room.screen.words(), room.window)
+      }
+      circuit.update(
+        elapsed,
+        smooth(0.4, 0.8, clear),
+        smooth(0, 1, through(ENTRY.spread, vh)),
+        through([ENTRY.flight[0] - 8, ENTRY.flight[0] + 30], vh),
+        smooth(0.08, 0.7, flight),
+      )
     }
-    if (this.kompleks.ready) {
-      this.kompleks.update(0, 0, 0.001, 0, 0, false)
-      this.renderPortal(this.kompleks)
-      this.draw(this.kompleks)
+    this.wordsTaken = inside
+
+    if (flight <= 0) {
+      room.update(vh, elapsed, dt, pointerX, pointerY, isPortrait, inside ? this.inside.texture : null, this.drawing)
+      if (inside) {
+        circuit.lookThrough(room.window, room.camera)
+        circuit.draw(renderer, this.inside)
+      }
+      renderer.toneMappingExposure = EXPOSURE.night
+      renderer.render(room.scene, room.camera)
+      return
     }
+    if (!circuit.ready) {
+      // The board has not arrived yet: straight on to the gate
+      if (!outside) kompleks.update(0, elapsed, dt, pointerX, pointerY, isPortrait)
+      this.draw(kompleks)
+      return
+    }
+
+    circuit.fly(flight, elapsed, dt, pointerX, pointerY, isPortrait, outside ? kompleks.camera : null)
+    const arrival = through(ENTRY.arrival, vh)
+    if (outside) {
+      kompleks.viewFrom(circuit.camera, elapsed)
+      this.renderPortal(kompleks)
+    }
+    circuit.draw(renderer, null)
+    if (!outside) return
+    const drawing = kompleks.firstDrawing
+    if (drawing && !this.outline.children.length) this.outline.add(new THREE.LineSegments(drawing.geometry, drawing.material))
+    for (const o of this.outline.children) o.frustumCulled = false
+    const { autoClear } = renderer
+    renderer.autoClear = false
+    renderer.render(this.outline, circuit.camera)
+    renderer.autoClear = autoClear
+    this.arch.draw(
+      renderer,
+      this.portal.texture,
+      circuit.camera,
+      smooth(0, 0.5, through(ENTRY.arch, vh)),
+      1 - smooth(ENTRY.arrival[0] - 4, ENTRY.arrival[0] + 10, vh),
+      52 * Math.pow(arrival, 2.4),
+      smooth(0, 0.12, arrival) * (1 - smooth(0.7, 1, arrival)),
+    )
   }
 
   /** Draws a world into the texture behind the display glass */
@@ -230,7 +313,6 @@ export class Director {
 
   start() {
     this.lastTime = performance.now()
-    const portalEnd = segmentRange('portalIn').end
     const kompleksRange = segmentRange('worldWeb')
     const simpangRange = segmentRange('worldAi')
     const mapRange = segmentRange('routeMap')
@@ -264,18 +346,9 @@ export class Director {
 
     /** Draws the place the visitor is in */
     const show = (p: number, dt: number, isPortrait: boolean) => {
-      // 1. Opening Night Room (`hero` + `portalIn`); the monitor opens into the first world
-      if (p < portalEnd) {
-        const roomT = p / Math.max(1e-5, portalEnd)
-        const heroShare = segmentRange('hero').end / portalEnd
-        const open = this.room.update(roomT, heroShare, this.elapsed, dt, this.pointerX, this.pointerY, isPortrait, this.drawing)
-        if (open > 0) {
-          this.kompleks.update(0, this.elapsed, dt, this.pointerX, this.pointerY, isPortrait)
-          this.renderPortal(this.kompleks)
-          this.room.setWorld(this.portal.texture, '#ffe6c4', 'Kompleks Kabupaten Boyolali · 16.50 WIB')
-        }
-        this.renderer.toneMappingExposure = EXPOSURE.night
-        this.renderer.render(this.room.scene, this.room.camera)
+      // 1. The room at night, the way into the computer and out of it (`hero`, `portalIn`, first metres of `worldWeb`)
+      if (p * TOTAL_VH < ENTRY.arrival[1]) {
+        this.enter(p * TOTAL_VH, dt, isPortrait)
         return
       }
 
@@ -355,6 +428,9 @@ export class Director {
   dispose() {
     this.disposed = true
     this.portal.dispose()
+    this.inside.dispose()
+    this.circuit.dispose()
+    this.arch.dispose()
     cancelAnimationFrame(this.rafId)
     window.removeEventListener('resize', this.onResize)
     window.removeEventListener('pointermove', this.onPointerMove)

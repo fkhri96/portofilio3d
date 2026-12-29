@@ -55,7 +55,7 @@ export const hour = {
   uAirK: { value: new THREE.Vector4(1e-4, 0, 50, 0) },
 }
 
-export function setHour(h: Hour): void {
+export function setHour(h: Pick<Hour, 'sunDir' | 'sun' | 'sky' | 'ground' | 'air'>): void {
   hour.uSunDir.value.copy(h.sunDir)
   hour.uSunLight.value.setRGB(...h.sun)
   hour.uSkyLight.value.setRGB(...h.sky)

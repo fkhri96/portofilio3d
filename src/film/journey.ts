@@ -15,7 +15,7 @@ export type SegmentId =
 
 export const SEGMENTS: readonly { id: SegmentId; label: string; vh: number; nav?: boolean }[] = [
   { id: 'hero', label: 'Kamar', vh: 120, nav: true },
-  { id: 'portalIn', label: 'Masuk', vh: 85, nav: false },
+  { id: 'portalIn', label: 'Masuk', vh: 150, nav: false },
   { id: 'worldWeb', label: 'Boyolali', vh: 260, nav: true },
   { id: 'worldAi', label: 'Simpang 5', vh: 270, nav: true },
   { id: 'routeMap', label: 'Peta 3D', vh: 240, nav: true },

@@ -1,8 +1,10 @@
 import * as THREE from 'three'
 import { getMaterials } from '../engine/materials'
+import { ENTRY, through } from '../film/entry'
 import { musicBus } from '../film/journey'
 import { createCanvasTexture } from '../islands/kit'
 import { gltfLoader, photoTexture } from '../world/PhotoAssets'
+import type { Window3D } from './CircuitScene'
 import { KEYBOARD } from './room/keyboard'
 import { MUG } from './room/layout'
 import { bindBakedRoomMaterial, pictureLights, roomSurface, type RoomBake, type SpillUniforms } from './room/roomMaterials'
@@ -23,6 +25,8 @@ const LIGHTMAPPED = ['dinding', 'cangkang', 'perabot']
 const DISPLAYS: Record<string, Device> = { layar_monitor: 'monitor', layar_laptop: 'laptop', layar_hp: 'phone' }
 const DIVE_FOV = 34
 const INTRO_SECONDS = 2.6
+/** How much the camera gathers speed on its way to the glass; 1 would be steady */
+const RUSH = 2.6
 /** Where along the ending each picture light comes on, as the camera gets there from the desk, and where all three are dimmed */
 const LIGHT_AT = { certificate: 0.262, polaroids: 0.232, portrait: 0.2 }
 const DIM_AT = 0.78
@@ -59,9 +63,9 @@ export class RoomScene {
   private readonly laptop = new TypingScreen('laptop')
   private readonly phone = new TypingScreen('phone')
   private readonly gates: Record<Device, ScreenGate> = {
-    monitor: new ScreenGate(this.typing.texture, this.typing.look, 340),
-    laptop: new ScreenGate(this.laptop.texture, this.laptop.look, 260),
-    phone: new ScreenGate(this.phone.texture, this.phone.look, 150),
+    monitor: new ScreenGate(this.typing),
+    laptop: new ScreenGate(this.laptop),
+    phone: new ScreenGate(this.phone),
   }
   private device: Device = visitorDevice()
   private readonly gallery = new WallGallery()
@@ -77,6 +81,8 @@ export class RoomScene {
   private gramoArm: THREE.Object3D | null = null
 
   private intro = 1
+  /** Metres per ENTRY unit at which the camera goes through the glass */
+  private speed = 0.045
   private readonly curPos = new THREE.Vector3(-0.55, 1.36, 2.45)
   private readonly curLook = new THREE.Vector3(0.72, 1.1, 0.35)
   private readonly targetPos = new THREE.Vector3()
@@ -410,32 +416,52 @@ export class RoomScene {
     return { pos: new THREE.Vector3(-0.55, 1.36, 2.45), look: new THREE.Vector3(0.72, 1.08, 0.35) }
   }
 
-  /** Opening: the lamps are on at night, then straight into the display. `t` covers `hero` and `portalIn`. */
+  /** The display the visitor goes through, as the circuit board behind it needs it */
+  get window(): Window3D {
+    return this.gates[this.device].window(DIVE_FOV, this.aspect, this.speed)
+  }
+
+  /** The screen of that display */
+  get screen(): TypingScreen {
+    return this.gates[this.device].screen
+  }
+
+  /**
+   * Opening: the lamps are on at night, then straight into the display.
+   * @param vh position on the page, see ENTRY
+   * @param inside picture of what lies behind the glass, drawn for the camera as this call leaves it
+   */
   update(
-    t: number,
-    heroShare: number,
+    vh: number,
     time: number,
     dt: number,
     pointerX: number,
     pointerY: number,
     isPortrait: boolean,
+    inside: THREE.Texture | null,
     drawing: THREE.Vector2,
   ) {
     this.switchPictureLights(dt)
     this.device = visitorDevice()
-    const lean = clamp01(t / heroShare)
-    const dive = clamp01((t - heroShare * 0.72) / (1 - heroShare * 0.72))
+    const lean = clamp01(vh / 120)
+    const dive = through(ENTRY.dive, vh)
     const gate = this.gates[this.device]
     const hero = this.heroShot(isPortrait)
-    const end = gate.axis(gate.coverDistance(DIVE_FOV, this.aspect))
+    const cover = gate.coverDistance(DIVE_FOV, this.aspect)
 
     if (this.intro < 1) this.intro = Math.min(1, this.intro + dt / INTRO_SECONDS)
     const settle = 1 - (1 - this.intro) ** 3
-    // Always forward: from a step behind, through the reading position, to the glass
+    // Always forward: from a step behind, through the reading position, to the glass. The camera finds the line of sight
+    // early and keeps getting faster, so it goes through the glass instead of stopping at it
     const back = hero.pos.clone().sub(hero.look).multiplyScalar(0.3 * (1 - settle))
-    const move = smooth(0, 0.84, dive) * 0.96 + smooth(0, 1, lean) * 0.04
-    this.targetPos.lerpVectors(hero.pos, end, move).add(back)
-    this.targetLook.lerpVectors(hero.look, gate.center, smooth(0, 0.5, dive))
+    const rush = Math.pow(dive, RUSH)
+    const move = rush + (1 - rush) * smooth(0, 1, lean) * 0.04
+    const beside = hero.pos.clone().sub(gate.center)
+    const ahead = beside.dot(gate.normal)
+    beside.addScaledVector(gate.normal, -ahead).multiplyScalar(1 - smooth(0, 0.9, dive))
+    this.speed = ((ahead - cover) * RUSH) / (ENTRY.dive[1] - ENTRY.dive[0])
+    this.targetPos.copy(gate.center).add(beside).addScaledVector(gate.normal, THREE.MathUtils.lerp(ahead, cover, move)).add(back)
+    this.targetLook.lerpVectors(hero.look, gate.center, smooth(0, 0.6, dive))
     const sway = (1 - move) * (this.device === 'monitor' ? 0.08 : 0.02)
     this.targetPos.x += pointerX * sway
     this.targetPos.y += pointerY * sway * 0.55
@@ -452,12 +478,9 @@ export class RoomScene {
       isPortrait ? 0.17 * rest : 0,
     )
 
-    const command = dive <= 0.02 ? 0 : clamp01((dive - 0.02) / 0.34)
-    const open = clamp01((dive - 0.35) / 0.43)
-    this.setPortal(open, smooth(0.6, 0.84, dive), Math.sin(Math.PI * smooth(0.6, 0.98, dive)), clamp01((dive - 0.7) / 0.3), drawing)
-    gate.stream.update(clamp01((dive - 0.26) / 0.72), time, this.camera.position.distanceTo(gate.center))
-    this.animateDetails(time, dt, command)
-    return open
+    const clear = through(ENTRY.clear, vh)
+    for (const g of Object.values(this.gates)) g.setClear(g === gate ? clear : 0, 1 - smooth(0.4, 0.8, clear), inside, drawing)
+    this.animateDetails(time, dt, through(ENTRY.command, vh))
   }
 
   /**
@@ -536,7 +559,6 @@ export class RoomScene {
 
     const open = 1 - clamp01((t - 0.1) / 0.1)
     this.setPortal(open, 1 - smooth(0.055, 0.12, t), Math.sin(Math.PI * smooth(0, 0.11, t)), 1 - clamp01(t / 0.085), drawing)
-    gate.stream.update(0, time, 1)
     this.animateDetails(time, dt, 0)
     return open
   }
