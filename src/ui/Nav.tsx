@@ -1,5 +1,6 @@
-import { Disc3, Menu, X } from 'lucide-react'
+import { Disc3, ExternalLink, Menu, X } from 'lucide-react'
 import { useState } from 'react'
+import { PROFILE } from '../data/profile'
 import { musicBus, useJourney, useMusic, type SegmentId } from '../film/journey'
 import { Logo } from './Logo'
 
@@ -114,6 +115,17 @@ export function Nav({ onJump, onOpenProjects }: NavProps) {
             <span className="mono">05</span>
             <span>Standard view (All 8 Projects)</span>
           </button>
+          <a
+            className="nav__mobile-item"
+            href={PROFILE.contacts.website}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => setMobileMenu(false)}
+          >
+            <span className="mono">06</span>
+            <span>Portofolio biasa</span>
+            <ExternalLink size={14} aria-hidden="true" />
+          </a>
         </div>
       )}
     </header>

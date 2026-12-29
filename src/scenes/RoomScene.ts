@@ -7,7 +7,8 @@ import { gltfLoader, photoTexture } from '../world/PhotoAssets'
 import type { Window3D } from './CircuitScene'
 import { KEYBOARD } from './room/keyboard'
 import { MUG } from './room/layout'
-import { bindBakedRoomMaterial, pictureLights, roomSurface, type RoomBake, type SpillUniforms } from './room/roomMaterials'
+import { POWER_ON_SECONDS, powerAt } from './room/powerOn'
+import { bindBakedRoomMaterial, deskLights, pictureLights, roomSurface, type RoomBake, type SpillUniforms } from './room/roomMaterials'
 import { ScreenGate } from './room/ScreenGate'
 import { TypingScreen } from './room/TypingScreen'
 import { WallGallery } from './room/WallGallery'
@@ -24,7 +25,7 @@ const LIGHTMAPPED = ['dinding', 'cangkang', 'perabot']
 /** Mesh name of each display's glass */
 const DISPLAYS: Record<string, Device> = { layar_monitor: 'monitor', layar_laptop: 'laptop', layar_hp: 'phone' }
 const DIVE_FOV = 34
-const INTRO_SECONDS = 2.6
+const INTRO_SECONDS = 3.4
 /** How much the camera gathers speed on its way to the glass; 1 would be steady */
 const RUSH = 2.6
 /** Where along the ending each picture light comes on, as the camera gets there from the desk, and where all three are dimmed */
@@ -72,7 +73,9 @@ export class RoomScene {
   private readonly keys: SpillUniforms = { uKeyDown: { value: new Float32Array(96) } }
   private readonly keyIndex = new Map<string, number>()
 
-  private readonly halos: THREE.Sprite[] = []
+  private readonly halos: { sprite: THREE.Sprite; opacity: number }[] = []
+  /** What shines by itself, and which of the desk lights it belongs to */
+  private readonly shining: { mat: THREE.MeshBasicMaterial; full: THREE.Color; lamp: 0 | 1 | 2 }[] = []
   private readonly baked: THREE.MeshStandardMaterial[] = []
   private readonly steam: THREE.Mesh[] = []
   private readonly dust: THREE.Points
@@ -81,6 +84,8 @@ export class RoomScene {
   private gramoArm: THREE.Object3D | null = null
 
   private intro = 1
+  /** Seconds since the room began to come on */
+  private since = Infinity
   /** Metres per ENTRY unit at which the camera goes through the glass */
   private speed = 0.045
   private readonly curPos = new THREE.Vector3(-0.55, 1.36, 2.45)
@@ -121,7 +126,7 @@ export class RoomScene {
   async load(renderer: THREE.WebGLRenderer) {
     const gltf = await gltfLoader.loadAsync('/models/kamar.glb')
     const pending: THREE.Texture[] = []
-    const lightmap = (name: string, lamps: 'malam' | 'galeri') => {
+    const lightmap = (name: string, lamps: 'malam' | 'galeri' | 'bulan' | 'lampu') => {
       const t = photoTexture(`${BAKED}/cahaya_${name}_${lamps}.webp`, true, false, 4)
       t.channel = 1
       pending.push(t)
@@ -140,7 +145,10 @@ export class RoomScene {
       return o?.name ?? mesh.name
     }
     const lights = Object.fromEntries(
-      LIGHTMAPPED.map((n) => [n, { kind: 'map' as const, night: lightmap(n, 'malam'), gallery: lightmap(n, 'galeri') }]),
+      LIGHTMAPPED.map((n) => [
+        n,
+        { kind: 'map' as const, night: lightmap(n, 'malam'), gallery: lightmap(n, 'galeri'), moon: lightmap(n, 'bulan'), desk: lightmap(n, 'lampu') },
+      ]),
     )
 
     for (const mesh of meshes) {
@@ -154,11 +162,11 @@ export class RoomScene {
       }
       if (this.gallery.take(part, matName, mesh, this.scene)) continue
       if (part === 'nyala') {
-        mesh.material = glowing('#ffd9a6', 2.6)
+        mesh.material = this.shine('#ffd9a6', 2.6, 0)
         continue
       }
       if (part === 'nyala_pc') {
-        mesh.material = glowing('#2f74ff', 1.7)
+        mesh.material = this.shine('#2f74ff', 1.7, 2)
         continue
       }
       if (matName.endsWith('_Glass')) {
@@ -176,7 +184,7 @@ export class RoomScene {
         continue
       }
       if (matName === 'desk_lamp_arm_01_light') {
-        mesh.material = glowing('#ffe0b0', 5)
+        mesh.material = this.shine('#ffe0b0', 5, 1)
         this.addHalo(mesh, 0.62, '#ffb566', 0.75)
         continue
       }
@@ -203,12 +211,30 @@ export class RoomScene {
       if (part === 'gramo_vinyl') this.gramoVinyl = mesh.parent?.name === 'gramo_vinyl' ? mesh.parent : mesh
       if (part === 'gramo_arm') this.gramoArm = mesh.parent?.name === 'gramo_arm' ? mesh.parent : mesh
     }
-    this.scene.add(gltf.scene)
     this.buildOutside()
 
-    await Promise.all(pending.map((t) => waitForImage(t)))
+    // The programs are compiled side by side, before anything waits for one of them: first those that draw the
+    // reflections, then, with the reflections in place, those for the picture
+    const elsewhere = new THREE.WebGLRenderTarget(1, 1)
+    renderer.setRenderTarget(elsewhere)
+    const compiled = renderer.compileAsync(gltf.scene, this.camera, this.scene)
+    renderer.setRenderTarget(null)
+    await Promise.all([compiled, ...pending.map((t) => waitForImage(t))])
+    elsewhere.dispose()
+    this.scene.add(gltf.scene)
     this.captureReflections(renderer)
+    this.scene.remove(gltf.scene)
+    await renderer.compileAsync(gltf.scene, this.camera, this.scene)
+    this.scene.add(gltf.scene)
     this.ready = true
+  }
+
+  /** A surface that shines by itself, `strength` times as bright as its colour, together with one of the desk lights */
+  private shine(color: string, strength: number, lamp: 0 | 1 | 2) {
+    const mat = new THREE.MeshBasicMaterial({ color })
+    mat.color.multiplyScalar(strength)
+    this.shining.push({ mat, full: mat.color.clone(), lamp })
+    return mat
   }
 
   /** Soft bloom around a lamp, so it reads as switched on */
@@ -227,7 +253,7 @@ export class RoomScene {
     )
     new THREE.Box3().setFromObject(source).getCenter(sprite.position)
     sprite.scale.setScalar(size)
-    this.halos.push(sprite)
+    this.halos.push({ sprite, opacity })
     this.scene.add(sprite)
   }
 
@@ -246,7 +272,7 @@ export class RoomScene {
 
   private captureReflections(renderer: THREE.WebGLRenderer) {
     const pmrem = new THREE.PMREMGenerator(renderer)
-    const hidden = [this.dust, ...this.steam, ...this.halos].filter((o) => o.visible)
+    const hidden = [this.dust, ...this.steam, ...this.halos.map((h) => h.sprite)].filter((o) => o.visible)
     const seenFrom = (x: number, y: number, z: number, lamps: number) => {
       pictureLights.value.setScalar(lamps)
       this.gallery.update()
@@ -343,9 +369,27 @@ export class RoomScene {
     return pts
   }
 
-  /** Starts the slow push forward into the room, once the loader lets go of the picture */
+  /** Starts the slow push forward into the dark room, once the blind opens; the lamps come on one after the other */
   startIntro() {
     this.intro = 0
+    this.since = 0
+    this.powerOn(0)
+    this.device = visitorDevice()
+    this.screen.restart(1.15)
+  }
+
+  private powerOn(dt: number) {
+    if (this.since === Infinity) return
+    this.since += dt
+    const [shelf, lamp, displays] = this.since < POWER_ON_SECONDS ? powerAt(this.since) : [1, 1, 1]
+    if (this.since >= POWER_ON_SECONDS) this.since = Infinity
+    const v = deskLights.value.set(shelf, lamp, displays)
+    for (const s of this.shining) s.mat.color.copy(s.full).multiplyScalar(0.003 + 0.997 * v.getComponent(s.lamp))
+    for (const h of this.halos) h.sprite.material.opacity = h.opacity * lamp
+    for (const g of Object.values(this.gates)) g.setPower(displays)
+    // In the dark there is little for a polished surface to mirror
+    const seen = 0.22 + 0.78 * (0.4 * shelf + 0.4 * lamp + 0.2 * displays)
+    for (const m of this.baked) m.envMapIntensity = 1.15 * seen
   }
 
   private get aspect() {
@@ -442,6 +486,7 @@ export class RoomScene {
     drawing: THREE.Vector2,
   ) {
     this.switchPictureLights(dt)
+    this.powerOn(dt)
     this.device = visitorDevice()
     const lean = clamp01(vh / 120)
     const dive = through(ENTRY.dive, vh)
@@ -508,6 +553,8 @@ export class RoomScene {
     drawing: THREE.Vector2,
   ) {
     this.switchPictureLights(dt, t)
+    // Someone who jumped here during the opening finds every lamp on
+    this.powerOn(POWER_ON_SECONDS)
     this.device = visitorDevice()
     const gate = this.gates[this.device]
     const screen: Shot = { pos: gate.axis(gate.coverDistance(DIVE_FOV, this.aspect)), look: gate.center.clone() }
@@ -564,12 +611,6 @@ export class RoomScene {
   }
 }
 
-/** A surface that shines by itself, `strength` times as bright as its colour */
-function glowing(color: string, strength: number) {
-  const mat = new THREE.MeshBasicMaterial({ color })
-  mat.color.multiplyScalar(strength)
-  return mat
-}
 
 function waitForImage(t: THREE.Texture): Promise<void> {
   const img = t.image as HTMLImageElement | undefined

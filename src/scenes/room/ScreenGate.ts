@@ -68,6 +68,11 @@ export class ScreenGate {
     return { frame: this.frame, width: this.width, height: this.height, cover: this.coverDistance(fov, aspect), speed }
   }
 
+  /** 0 switches the display off, 1 shows it at full brightness */
+  setPower(power: number) {
+    this.glass.uniforms.uPower.value = power
+  }
+
   /**
    * @param clear 0..1 how far the glass has cleared
    * @param print 0..1 how much of the printed words is still on it

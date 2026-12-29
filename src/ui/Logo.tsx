@@ -17,6 +17,7 @@ export function Logo({ className, wordmark = false }: LogoProps) {
           fill={LOGO.disc}
           stroke={LOGO.ring}
           strokeWidth={LOGO.ringWidth}
+          transform="rotate(-90 32 32)"
         />
         <path d={LOGO.glyph} fill="#ffffff" />
       </svg>

@@ -18,6 +18,8 @@ export function createClearGlass(display: THREE.Texture, status: number) {
       uClear: { value: 0 },
       /** How much of the printed words is left on the glass */
       uPrint: { value: 1 },
+      /** 0 with the display switched off */
+      uPower: { value: 1 },
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -29,7 +31,7 @@ export function createClearGlass(display: THREE.Texture, status: number) {
     fragmentShader: /* glsl */ `
       uniform sampler2D tDisplay, tInside;
       uniform vec2 uResolution;
-      uniform float uAspect, uCorner, uStatus, uClear, uPrint;
+      uniform float uAspect, uCorner, uStatus, uClear, uPrint, uPower;
       varying vec2 vUv;
 
       float roundBox(vec2 p, vec2 b, float r) {
@@ -45,7 +47,7 @@ export function createClearGlass(display: THREE.Texture, status: number) {
 
       void main() {
         // A display shows its own colours, so its picture skips the scene's tone mapping
-        vec3 display = texture2D(tDisplay, vUv).rgb;
+        vec3 display = mix(vec3(0.0022, 0.0032, 0.0065), texture2D(tDisplay, vUv).rgb, uPower);
         vec3 col = display;
         if (uClear > 0.0) {
           vec2 scale = vec2(uAspect, 1.0) / max(uAspect, 1.0);

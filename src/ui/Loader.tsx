@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { loadedShare } from '../engine/loading'
 
 const NAME = ['Alhady', 'Fakhri', 'Algayansyah']
+/** Slats of the blind in front of the room; narrow screens show the first five */
+const SLATS = [0, 1, 2, 3, 4, 5, 6, 7, 8]
 
 interface LoaderProps {
   /** The 3D scenes behind the loader are ready to be shown */
   ready: boolean
-  /** The visitor may go in: the name grows past the camera while the room appears */
+  /** The visitor may go in: the blind opens on the room */
   done: boolean
   /** The whole name is filled */
   onFull: () => void
@@ -53,6 +55,11 @@ export function Loader({ ready, done, onFull }: LoaderProps) {
       aria-label="Memuat portofolio Alhady Fakhri Algayansyah"
       aria-hidden={done}
     >
+      <div className="loader__blind" aria-hidden="true">
+        {SLATS.map((i) => (
+          <i key={i} className="loader__slat" style={{ '--i': i } as CSSProperties} />
+        ))}
+      </div>
       <div className="loader__inner" aria-hidden="true">
         <p className="loader__name">
           {NAME.map((w) => (

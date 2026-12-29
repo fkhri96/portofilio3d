@@ -11,6 +11,7 @@ import { GramofonHud } from './ui/GramofonHud'
 import { Loader } from './ui/Loader'
 import { Nav } from './ui/Nav'
 import { ProjectDrawer } from './ui/ProjectDrawer'
+import { OPENING_MS, playOpening } from './ui/opening'
 
 class AppErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
   state = { hasError: false }
@@ -80,7 +81,7 @@ export default function App() {
     }
   }, [])
 
-  /** The name is complete: open the room with one continuous push forward */
+  /** The name is complete: it flies to its place in the dark room while the blind opens and the lamps come on */
   const handleLoaderFull = useCallback(() => {
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     if (calm || journey.get().progress > 0.004) {
@@ -88,8 +89,9 @@ export default function App() {
       return
     }
     directorRef.current?.startIntro()
+    playOpening()
     setStage('intro')
-    window.setTimeout(() => setStage('open'), 1150)
+    window.setTimeout(() => setStage('open'), OPENING_MS)
   }, [])
 
   useEffect(() => {

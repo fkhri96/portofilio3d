@@ -103,6 +103,8 @@ export const PROFILE = {
     instagram: 'https://instagram.com/ryalwaysv2',
     tiktok: 'https://www.tiktok.com/@ririiahhh',
     telegramUrl: 'https://t.me/Ririiah',
+    /** The portfolio without the 3D journey */
+    website: 'https://portofolio-ael.vercel.app',
   },
 
   spotify: {

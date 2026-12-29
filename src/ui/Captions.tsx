@@ -37,11 +37,9 @@ function HeroCaption({ onJump }: Pick<CaptionsProps, 'onJump'>) {
       <div className="hero-editorial">
         <p className="hero-greeting">Halo, saya</p>
         <h1 className="hero-giant">
-          Alhady
+          <span className="hero-word">Alhady</span> <span className="hero-word">Fakhri</span>
           <br />
-          Fakhri
-          <br />
-          <span className="text-blue">Algayansyah</span>
+          <span className="hero-word text-blue">Algayansyah</span>
         </h1>
         <p className="hero-role">{PROFILE.identity.role}</p>
         <p className="hero-stack">Laravel · React · Next.js · Midtrans · Luau</p>
@@ -386,7 +384,7 @@ function ContactCaption({ onToast }: Pick<CaptionsProps, 'onToast'>) {
     <section className={`cap cap--left cap--contact-clean ${active ? 'is-on' : ''}`} aria-hidden={!active}>
       <div className="contact-editorial">
         <h2 className="contact-giant">
-          Mari
+          Mari{' '}
           <br />
           <span className="text-blue">terhubung</span>
         </h2>
@@ -418,6 +416,14 @@ function ContactCaption({ onToast }: Pick<CaptionsProps, 'onToast'>) {
             <dd>
               <a href={PROFILE.contacts.telegramUrl} target="_blank" rel="noopener noreferrer" className="contact-link">
                 @{PROFILE.contacts.telegram}
+              </a>
+            </dd>
+          </div>
+          <div>
+            <dt>Website</dt>
+            <dd>
+              <a href={PROFILE.contacts.website} target="_blank" rel="noopener noreferrer" className="contact-link">
+                portofolio-ael.vercel.app
               </a>
             </dd>
           </div>

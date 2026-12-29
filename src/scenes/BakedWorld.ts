@@ -105,6 +105,13 @@ type PlantFile = Partial<Record<Species, number[]>> & {
 
 const smooth = (x: number) => x * x * (3 - 2 * x)
 
+export interface WorldLoading {
+  /** Awaited before every heavy step, so the caller can hold them back while something is playing */
+  turn?: () => Promise<void>
+  /** True while the visitor is still far away: takes longer, but never stops the picture they are looking at */
+  gently?: () => boolean
+}
+
 /** A place modelled and light-baked in Blender, seen along a fixed camera path under the photographed sky. */
 export abstract class BakedWorld {
   readonly scene = new THREE.Scene()
@@ -156,7 +163,7 @@ export abstract class BakedWorld {
     this.scene.add(sun, skyLight, this.sky.mesh)
   }
 
-  async load(): Promise<void> {
+  async load({ turn = async () => {}, gently = () => false }: WorldLoading = {}): Promise<void> {
     const [gltf, layoutRaw] = await Promise.all([
       gltfLoader.loadAsync(this.files.model),
       fetch(this.files.trees).then((r) => r.json() as Promise<PlantFile>),
@@ -165,6 +172,7 @@ export abstract class BakedWorld {
       const centre = new THREE.Vector2()
       this.builds.push({ plan, uniforms: { uBuild: { value: 0 }, uCentre: { value: centre }, uReach: { value: plan.reach ?? 1 } }, drawing: null, cores: [], progress: 0 })
     }
+    await turn()
     this.dress(gltf.scene)
     await Promise.all(this.builds.map((b) => this.prepareBuild(b, gltf.scene)))
     this.addHalos(gltf.scene)
@@ -182,21 +190,54 @@ export abstract class BakedWorld {
       if (kind === 'Pakis') this.scene.add(await plantFerns(rows, 2.1))
       else layout[kind] = rows
     }
+    await turn()
     this.scene.add(await plantTrees(layout, { cell: 60, barkFar: 130 }))
     this.forest = await ScanForest.plant(scanned, this.isMobile, cahaya)
     this.scene.add(this.forest.group)
+    await turn()
     this.scene.environment = await this.sky.environment(this.renderer, () => setHour(this.files.hour), this.surroundings())
     this.scene.environmentIntensity = 0.7
     this.onDressed(gltf.scene)
 
+    await turn()
     this.applyShot(0.5, 1)
+    await this.compileInTurns(gently)
+    await this.compile(this.scene)
+    this.ready = true
+  }
+
+  private compile(part: THREE.Object3D) {
     // The programs depend on the tone curve; compile() reads it before the first await
     const { toneMapping } = this.renderer
     this.renderer.toneMapping = PHOTO_TONE
-    const compiled = this.renderer.compileAsync(this.scene, this.camera)
+    const compiled = this.renderer.compileAsync(part, this.camera, this.scene)
     this.renderer.toneMapping = toneMapping
-    await compiled
-    this.ready = true
+    return compiled
+  }
+
+  /** All programs at once take every core for seconds, and the page stands still that long. Three at a time leave it room. */
+  private async compileInTurns(gently: () => boolean) {
+    const known = new Set<THREE.Material>()
+    const first: THREE.Object3D[] = []
+    this.scene.traverse((o) => {
+      const { material } = o as Partial<THREE.Mesh>
+      if (!material) return
+      const fresh = (Array.isArray(material) ? material : [material]).filter((m) => !known.has(m))
+      if (fresh.length) first.push(o)
+      fresh.forEach((m) => known.add(m))
+    })
+    const programs = this.renderer.info.programs!
+    const running = new Set<Promise<unknown>>()
+    for (const o of first) {
+      if (!gently()) return
+      const before = programs.length
+      const compiled = this.compile(o)
+      // Most materials share a program that is there already
+      if (programs.length === before) continue
+      const job: Promise<unknown> = compiled.then(() => running.delete(job))
+      running.add(job)
+      if (running.size >= 3) await Promise.race(running)
+    }
   }
 
   /** Outline of the building that goes up first, for a place that shows it before this one is in view */

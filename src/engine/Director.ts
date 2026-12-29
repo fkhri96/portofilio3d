@@ -9,9 +9,10 @@ import { CircuitScene } from '../scenes/CircuitScene'
 import { SimpangSiagaScene } from '../scenes/SimpangSiagaScene'
 import { JamGadangScene } from '../scenes/JamGadangScene'
 import { RoomScene } from '../scenes/RoomScene'
+import { POWER_ON_SECONDS } from '../scenes/room/powerOn'
 import { RouteMapScene } from '../scenes/RouteMapScene'
 import { Kelok9Scene } from '../scenes/Kelok9Scene'
-import type { BakedWorld } from '../scenes/BakedWorld'
+import type { BakedWorld, WorldLoading } from '../scenes/BakedWorld'
 import { ArchPass } from '../world/ArchPass'
 import { CloudPass } from '../world/CloudPass'
 import { PHOTO_TONE } from '../world/Hour'
@@ -20,6 +21,9 @@ import { PHOTO_TONE } from '../world/Hour'
 const EXPOSURE = { night: 1.18, morning: 1.16 }
 
 const smooth = (a: number, b: number, v: number) => THREE.MathUtils.smoothstep(v, a, b)
+/** So close to a place (share of the page) that it is wanted at once: 170 of the 2480 vh */
+const NEAR = 0.07
+const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
 export class Director {
   readonly renderer: THREE.WebGLRenderer
@@ -52,7 +56,7 @@ export class Director {
   private ratioLimit = 1
   private frameTime = 1 / 60
   private frames = 0
-  private holdUntil = 0
+  private holdUntil = Infinity
   /** Fastest frame time seen lately; a screen capped at 30 Hz never gets below its own */
   private pace = 1 / 60
   private trial: { ratio: number; before: number } | null = null
@@ -65,6 +69,8 @@ export class Director {
   private readonly inside: THREE.WebGLRenderTarget
   private wordsTaken = false
   private readonly drawing = new THREE.Vector2()
+  /** When the opening in the room plays (ms), up to the lamps; it has the processor to itself */
+  private readonly opening = { from: Infinity, to: Infinity }
 
   constructor(canvas: HTMLCanvasElement, getProgress: () => number) {
     this.getProgress = getProgress
@@ -99,13 +105,13 @@ export class Director {
 
     // Scene 1b: Kompleks Kabupaten Boyolali + Gedung Lembu Sora (`worldWeb`), modelled & light-baked in Blender
     this.kompleks = new BoyolaliComplexScene(this.renderer, isMobile)
-    const kompleksReady = this.kompleks.load().catch((err) => console.error('Kompleks Boyolali gagal dimuat.', err))
+    const kompleksReady = this.kompleks.load({ turn: () => this.turn() }).catch((err) => console.error('Kompleks Boyolali gagal dimuat.', err))
     // Simpang Siaga (`worldAi`), Air Terjun Baburai (`worldRoblox`) and Jam Gadang (`boyolali`) follow in the background
     this.simpang = new SimpangSiagaScene(this.renderer, isMobile)
     this.kelok9 = new Kelok9Scene(this.renderer, isMobile)
     this.waterfall = new BaburaiScene(this.renderer, isMobile)
     this.jamGadang = new JamGadangScene(this.renderer, isMobile)
-    void kompleksReady.then(() =>
+    void kompleksReady.then(() => this.afterOpening()).then(() =>
       this.loadNearestFirst([
         { world: this.simpang, at: segmentRange('worldAi').start },
         { world: { load: () => this.routeMap.load(this.renderer) }, at: segmentRange('routeMap').start },
@@ -118,6 +124,10 @@ export class Director {
     const roomReady = this.room.load(this.renderer).catch((err) => console.error('Kamar gagal dimuat.', err))
     const worlds = Promise.all([kompleksReady, circuitReady])
     this.whenReady = Promise.all([roomReady, Promise.race([worlds, new Promise((r) => setTimeout(r, 9000))])]).then(() => this.warmUp())
+    void this.whenReady.then(() => {
+      this.opening.to = performance.now() + 6000
+      this.holdUntil = performance.now() + 1500
+    })
     this.portal = new THREE.WebGLRenderTarget(1, 1, { colorSpace: THREE.SRGBColorSpace, internalFormat: 'RGBA8', samples: isMobile ? 0 : 2 })
     // Makes three.js finish the picture exactly like it does for the canvas (tone mapping, sRGB, fog after both),
     // so the world on the glass and the world after the cut are the same pixels from the same shaders
@@ -131,13 +141,23 @@ export class Director {
     window.addEventListener('pointermove', this.onPointerMove, { passive: true })
   }
 
+  /** Resolves once the opening has played, or right away for a visitor who starts further down the page */
+  private async afterOpening() {
+    while (!this.disposed && this.getProgress() < 0.004 && performance.now() < this.opening.to) await pause(150)
+  }
+
+  /** Holds a heavy step back while the opening plays */
+  private async turn() {
+    while (performance.now() > this.opening.from && performance.now() < this.opening.to) await pause(150)
+  }
+
   /** One download at a time, always the place closest to where the visitor is */
-  private async loadNearestFirst(queue: { world: { load(): Promise<void> }; at: number }[]) {
+  private async loadNearestFirst(queue: { world: { load(how?: WorldLoading): Promise<void> }; at: number }[]) {
     while (queue.length && !this.disposed) {
       const p = this.getProgress()
       queue.sort((a, b) => Math.abs(a.at - p) - Math.abs(b.at - p))
       const next = queue.shift()!
-      await next.world.load().catch((err) => console.error(`${next.world.constructor.name} gagal dimuat.`, err))
+      await next.world.load({ gently: () => this.getProgress() < next.at - NEAR }).catch((err) => console.error(`${next.world.constructor.name} gagal dimuat.`, err))
     }
   }
 
@@ -167,9 +187,9 @@ export class Director {
   /** Keeps the scroll smooth: sharpness gives way first, and comes back once there is time to spare */
   private balance(dt: number, now: number) {
     // A tab that was hidden or a download being unpacked says nothing about the graphics chip
-    if (dt > 0.2) return
+    if (dt > 0.2 || now < this.holdUntil) return
     this.frameTime += (dt - this.frameTime) * 0.08
-    if (++this.frames < 45 || now < this.holdUntil) return
+    if (++this.frames < 45) return
     this.pace = Math.min(this.pace, this.frameTime)
     const time = this.frameTime
     if (this.trial) {
@@ -210,6 +230,9 @@ export class Director {
 
   startIntro() {
     this.room.startIntro()
+    this.opening.from = performance.now()
+    this.opening.to = this.opening.from + 2000
+    this.holdUntil = this.opening.from + POWER_ON_SECONDS * 1000
   }
 
   /** Compiles the shaders of the whole way in while the loader still covers the canvas */

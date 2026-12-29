@@ -196,6 +196,11 @@ export class CircuitScene {
     const pmrem = new THREE.PMREMGenerator(renderer)
     this.scene.environment = pmrem.fromScene(createStudio(), 0, 1, 2000, { size: 256, position: new THREE.Vector3(32, 12, 290) }).texture
     pmrem.dispose()
+    // Compiled for the picture it is drawn into; compile() reads that before the first await
+    renderer.setRenderTarget(this.raw)
+    const compiled = renderer.compileAsync(this.scene, this.camera)
+    renderer.setRenderTarget(null)
+    await compiled
     this.ready = true
   }
 

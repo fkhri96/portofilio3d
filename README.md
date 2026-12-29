@@ -35,7 +35,8 @@ Di Boyolali, Simpang Siaga, dan Kelok 9, bangunannya tersusun sedikit demi sedik
 - Perangkat pengunjung menentukan pintu masuknya: monitor di komputer, laptop di tablet, dan ponsel di HP.
 - Jarum Jam Gadang menunjukkan jam di perangkat pengunjung.
 - Playlist Spotify bisa diputar lewat tombol piringan hitam di menu atas.
-- Tombol Standard view membuka semua proyek dalam bentuk daftar biasa, tanpa perlu menggulir perjalanan 3D.
+- Tombol Standard view membuka semua proyek dalam bentuk daftar biasa, tanpa perlu menggulir perjalanan 3D. Di sana ada juga tautan ke [portofolio biasa saya](https://portofolio-ael.vercel.app).
+- Saat halaman selesai dimuat, kamarnya masih gelap. Layar monitor, lampu rak, dan lampu meja menyala satu per satu.
 
 ## Proyek di dalamnya
 

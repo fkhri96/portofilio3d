@@ -234,6 +234,8 @@ export class TypingScreen {
   /** 0..1 how far the terminal has slid up */
   private slid = 0
   private seed: number
+  /** The first file after a restart is written at a run, so there is something to read before long */
+  private hurry = false
   /** While set, every word that is drawn is noted down with its place on the display */
   private noted: PrintedWord[] | null = null
 
@@ -276,6 +278,15 @@ export class TypingScreen {
     return this.seed / 2147483647
   }
 
+  /** Empties the editor and starts again with the first file, `delay` seconds from now */
+  restart(delay: number) {
+    this.line = 0
+    this.col = 0
+    this.wait = delay
+    this.hurry = true
+    this.draw()
+  }
+
   /** @param command 0..1 through typing the command and printing its answer; 0 hides the terminal */
   update(dt: number, command: number) {
     let dirty = false
@@ -303,7 +314,7 @@ export class TypingScreen {
     if (typed < 0) {
       this.wait -= dt
       if (this.wait <= 0) {
-        this.typeNext()
+        for (let n = this.hurry ? 3 : 1; n > 0; n--) this.typeNext()
         dirty = true
       }
     }
@@ -348,11 +359,12 @@ export class TypingScreen {
       const next = this.at(this.line).text
       this.col = next.length - next.trimStart().length
       this.onKey?.('enter')
-      this.wait = (fileDone ? 1.3 : 0.16 + this.rand() * 0.22) * pace
+      if (fileDone) this.hurry = false
+      this.wait = this.hurry ? 0.1 : (fileDone ? 1.3 : 0.16 + this.rand() * 0.22) * pace
     } else {
       const ch = text[this.col++]
       this.onKey?.(keyLabel(ch))
-      this.wait = (0.035 + this.rand() * 0.07 + (/[ ,;:]/.test(ch) ? 0.05 : 0) + (this.rand() > 0.965 ? 0.32 : 0)) * pace
+      this.wait = this.hurry ? 0.04 : (0.035 + this.rand() * 0.07 + (/[ ,;:]/.test(ch) ? 0.05 : 0) + (this.rand() > 0.965 ? 0.32 : 0)) * pace
     }
     this.blinkOn = true
     this.blink = 0

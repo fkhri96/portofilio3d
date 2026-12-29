@@ -6,7 +6,7 @@ import { basinWater, createGlows, StreetMirror, townLights, wetStreet, type Glow
 import { park } from '../world/Park'
 import { photoTexture } from '../world/PhotoAssets'
 import { addPanes } from '../world/Windows'
-import { BakedWorld, shot } from './BakedWorld'
+import { BakedWorld, shot, type WorldLoading } from './BakedWorld'
 
 /** Places of the lamps, in Three.js axes */
 interface LampFile {
@@ -107,9 +107,9 @@ export class SimpangSiagaScene extends BakedWorld {
   protected readonly captionShift = -0.13
   protected readonly portraitPull = 1.5
 
-  async load() {
+  async load(how?: WorldLoading) {
     this.lamps_ = await fetch('/models/simpang-lampu.json').then((r) => r.json() as Promise<LampFile>)
-    await super.load()
+    await super.load(how)
   }
 
   protected adjust(name: string, m: THREE.MeshStandardMaterial) {

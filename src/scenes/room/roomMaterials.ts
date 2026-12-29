@@ -4,6 +4,9 @@ import { photoTexture } from '../../world/PhotoAssets'
 /** How far each picture light on the photo wall is on, 0 to 1: certificate, polaroids, portrait */
 export const pictureLights = { value: new THREE.Vector3() }
 
+/** How far the lamps at the desk are on, 0 to 1: strip under the shelf with the bar on the monitor, desk lamp, displays */
+export const deskLights = { value: new THREE.Vector3(1, 1, 1) }
+
 interface Spec {
   /** Texture basename in /textures/kamar, or an absolute path without suffix */
   tex?: string
@@ -74,17 +77,25 @@ export function roomSurface(name: string): THREE.MeshStandardMaterial {
   return m
 }
 
+/** Bulb of the desk lamp */
+const LAMP_AT = '1.73, 1.47, 0.27'
+
 /** Key travel of the modelled keyboard, 0 up to 1 fully pressed */
 export interface SpillUniforms {
   uKeyDown: { value: Float32Array }
 }
 
-/** Vertex light sits in COLOR_0 (the room at night) and COLOR_1 (the picture lights) */
-export type RoomBake = { kind: 'map'; night: THREE.Texture; gallery: THREE.Texture } | { kind: 'vertex' }
+/**
+ * `night` is the room with every lamp at the desk on, `moon` the same room with all of them out, `desk` how much each of
+ * them gives (one colour channel per lamp). Vertex light sits in COLOR_0 (night), COLOR_1 (picture lights) and COLOR_2 (moon).
+ */
+export type RoomBake = { kind: 'map'; night: THREE.Texture; gallery: THREE.Texture; moon: THREE.Texture; desk: THREE.Texture } | { kind: 'vertex' }
 
 /**
- * Diffuse light comes from two Cycles bakes: the room at night, and the picture lights on their own with one light per
- * colour channel, so each can be switched without baking again. 2.4 is the brightness the bakes store as white.
+ * Diffuse light comes from Cycles bakes: the room at night, and the picture lights on their own with one light per colour
+ * channel, so each can be switched without baking again. While the lamps at the desk come on, the picture runs from the
+ * room in moonlight to the room at night, at every point by the share of the lamps that light it. 2.4 is the brightness
+ * the bakes store as white.
  * `leastShine` is what is left of the reflections where no light falls.
  */
 export function bindBakedRoomMaterial(
@@ -103,11 +114,26 @@ export function bindBakedRoomMaterial(
   const gallery = map ? 'texture2D(tGallery, vLightMapUv).rgb' : 'vGallery'
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uLamps = pictureLights
-    if (bake.kind === 'map') shader.uniforms.tGallery = { value: bake.gallery }
-    else
+    shader.uniforms.uDesk = deskLights
+    if (bake.kind === 'map') {
+      shader.uniforms.tGallery = { value: bake.gallery }
+      shader.uniforms.tMoon = { value: bake.moon }
+      shader.uniforms.tDesk = { value: bake.desk }
+    } else
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec4 color_1;\nvarying vec3 vGallery;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\n vGallery = color_1.rgb;')
+        .replace('#include <common>', '#include <common>\nattribute vec4 color_1, color_2;\nvarying vec3 vGallery, vMoon, vEach;')
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+           vGallery = color_1.rgb;
+           vMoon = color_2.rgb;
+           // The small things carry no bake per lamp: the nearer a lamp, the larger its share
+           vec3 here = (modelMatrix * vec4(position, 1.0)).xyz;
+           vec3 a = here - vec3(clamp(here.x, 0.13, 1.65), 1.78, 0.21);
+           vec3 b = here - vec3(${LAMP_AT});
+           vec3 c = here - vec3(0.70, 1.12, 0.32);
+           vEach = vec3(3.0, 3.5, 0.8) / (0.02 + vec3(dot(a, a), dot(b, b), dot(c, c)));`,
+        )
     if (keys) {
       shader.uniforms.uKeyDown = keys.uKeyDown
       shader.vertexShader = shader.vertexShader
@@ -128,13 +154,19 @@ export function bindBakedRoomMaterial(
         )
     }
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform vec3 uLamps;\n${map ? 'uniform sampler2D tGallery;' : 'varying vec3 vGallery;'}`)
+      .replace('#include <common>', `#include <common>\nuniform vec3 uLamps, uDesk;\n${map ? 'uniform sampler2D tGallery, tMoon, tDesk;' : 'varying vec3 vGallery, vMoon, vEach;'}`)
       .replace('#include <color_fragment>', '')
       .replace(
         '#include <lights_fragment_end>',
         `#include <lights_fragment_end>
         {
-          vec3 bakedLight = (${night} + dot(${gallery}, uLamps) * vec3(1.0, 0.8, 0.57)) * 2.4;
+          vec3 room = ${night};
+          if (uDesk.x + uDesk.y + uDesk.z < 2.995) {
+            vec3 each = ${map ? 'texture2D(tDesk, vLightMapUv).rgb' : 'vEach'};
+            vec3 moon = ${map ? 'texture2D(tMoon, vLightMapUv).rgb' : 'vMoon'};
+            room = mix(moon, room, dot(each, uDesk) / (dot(each, vec3(1.0)) + 1e-4));
+          }
+          vec3 bakedLight = (room + dot(${gallery}, uLamps) * vec3(1.0, 0.8, 0.57)) * 2.4;
           float lum = dot(bakedLight, vec3(0.3, 0.5, 0.2));
           reflectedLight.indirectDiffuse = bakedLight * material.diffuseColor;
           reflectedLight.indirectSpecular *= mix(${leastShine.toFixed(2)}, 1.0, smoothstep(0.0, 0.35, lum));
