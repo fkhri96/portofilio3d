@@ -99,6 +99,7 @@ export const PROFILE = {
     whatsapp: '6289529026711',
     whatsappLabel: '+62 895-2902-6711',
     telegram: 'Ririiah',
+    linkedin: 'https://www.linkedin.com/in/alhady-fakhri-algayansyah-26217243a/',
     github: 'https://github.com/fkhri96',
     instagram: 'https://instagram.com/ryalwaysv2',
     tiktok: 'https://www.tiktok.com/@ririiahhh',

@@ -6,7 +6,6 @@ import { Logo } from './Logo'
 
 interface NavProps {
   onJump: (id: SegmentId) => void
-  onOpenProjects: () => void
 }
 
 const SIMPLE_LINKS: { id: SegmentId; label: string; activeSegments: SegmentId[] }[] = [
@@ -16,7 +15,7 @@ const SIMPLE_LINKS: { id: SegmentId; label: string; activeSegments: SegmentId[] 
   { id: 'contact', label: 'Contact', activeSegments: ['contact'] },
 ]
 
-export function Nav({ onJump, onOpenProjects }: NavProps) {
+export function Nav({ onJump }: NavProps) {
   const segment = useJourney((s) => s.segment)
   const progress = useJourney((s) => s.progress)
   const playing = useMusic((m) => m.playing)
@@ -68,13 +67,16 @@ export function Nav({ onJump, onOpenProjects }: NavProps) {
             <Disc3 className={`ico ${playing ? 'spin' : ''}`} size={17} />
           </button>
 
-          <button
-            type="button"
+          <a
             className="nav__outline-btn"
-            onClick={onOpenProjects}
+            href={PROFILE.contacts.website}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Portofolio biasa, tanpa perjalanan 3D"
           >
-            Standard view
-          </button>
+            Classic Mode
+            <ExternalLink size={14} aria-hidden="true" />
+          </a>
 
           <button
             type="button"
@@ -93,37 +95,24 @@ export function Nav({ onJump, onOpenProjects }: NavProps) {
 
       {mobileMenu && (
         <div className="nav__mobile">
-          {SIMPLE_LINKS.map((item, i) => (
+          {SIMPLE_LINKS.map((item) => (
             <button
               key={item.id}
               type="button"
               className={`nav__mobile-item ${item.activeSegments.includes(segment) ? 'is-active' : ''}`}
               onClick={() => handleJump(item.id)}
             >
-              <span className="mono">0{i + 1}</span>
-              <span>{item.label}</span>
+              {item.label}
             </button>
           ))}
-          <button
-            type="button"
-            className="nav__mobile-item"
-            onClick={() => {
-              setMobileMenu(false)
-              onOpenProjects()
-            }}
-          >
-            <span className="mono">05</span>
-            <span>Standard view (All 8 Projects)</span>
-          </button>
           <a
-            className="nav__mobile-item"
+            className="nav__mobile-item nav__mobile-item--wide"
             href={PROFILE.contacts.website}
             target="_blank"
             rel="noopener noreferrer"
             onClick={() => setMobileMenu(false)}
           >
-            <span className="mono">06</span>
-            <span>Portofolio biasa</span>
+            Classic Mode
             <ExternalLink size={14} aria-hidden="true" />
           </a>
         </div>

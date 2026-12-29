@@ -195,7 +195,7 @@ export default function App() {
       )}
 
       <BuildLabels />
-      <Nav onJump={jumpToSegment} onOpenProjects={() => openProjects()} />
+      <Nav onJump={jumpToSegment} />
 
       <main className="ui-overlay">
         <Captions

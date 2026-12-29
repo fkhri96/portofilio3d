@@ -27,7 +27,7 @@ const FOLLOW: readonly [select: string, at: number, ms: number, frames: Keyframe
   ['.nav .logo__mark circle', 1260, 620, [{ strokeDasharray: '0 200' }, { strokeDasharray: '200 0' }]],
   ['.nav .logo__mark path', 1480, 420, [{ opacity: 0, transform: 'scale(0.6)' }, { opacity: 1, transform: 'none' }]],
   ['.nav .logo__word', 1620, 420, WRITE],
-  ['.nav__right button', 1400, 420, FADE],
+  ['.nav__right :is(button, a)', 1400, 420, FADE],
 ]
 
 /** Boxes of the letters of a word. They grow with the font size only, so two of them can be laid over each other. */

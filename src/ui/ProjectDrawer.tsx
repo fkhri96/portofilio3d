@@ -88,10 +88,6 @@ export function ProjectDrawer({ open, initialProjectId, onClose }: ProjectDrawer
             <h2>
               Semua <em>Proyek</em> ({PROFILE.projects.length})
             </h2>
-            <a className="drawer__site" href={PROFILE.contacts.website} target="_blank" rel="noopener noreferrer">
-              Buka portofolio biasa
-              <ExternalLink size={15} aria-hidden="true" />
-            </a>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Tutup daftar proyek">
             <X size={20} />

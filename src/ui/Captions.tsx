@@ -420,10 +420,10 @@ function ContactCaption({ onToast }: Pick<CaptionsProps, 'onToast'>) {
             </dd>
           </div>
           <div>
-            <dt>Website</dt>
+            <dt>LinkedIn</dt>
             <dd>
-              <a href={PROFILE.contacts.website} target="_blank" rel="noopener noreferrer" className="contact-link">
-                portofolio-ael.vercel.app
+              <a href={PROFILE.contacts.linkedin} target="_blank" rel="noopener noreferrer" className="contact-link">
+                Alhady Fakhri Algayansyah
               </a>
             </dd>
           </div>
