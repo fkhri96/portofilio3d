@@ -1,10 +1,8 @@
 import * as THREE from 'three'
 import { photoTexture } from '../../world/PhotoAssets'
 
-export type Mood = 'malam' | 'pagi'
-
-/** Radiance stored as white in the bake; the sunlit version needs more headroom than the night one */
-export const bakeRange = { value: 2.4 }
+/** How far each picture light on the photo wall is on, 0 to 1: certificate, polaroids, portrait */
+export const pictureLights = { value: new THREE.Vector3() }
 
 interface Spec {
   /** Texture basename in /textures/kamar, or an absolute path without suffix */
@@ -33,10 +31,12 @@ const SPECS: Record<string, Spec> = {
   hitam_kilap: { color: [0.012, 0.012, 0.015], rough: 0.2 },
   logam: { color: [0.55, 0.56, 0.58], rough: 0.32, metal: 1 },
   kuningan: { color: [0.72, 0.5, 0.22], rough: 0.3, metal: 1 },
+  enamel: { color: [0.8, 0.77, 0.7], rough: 0.45 },
   putih: { color: [0.74, 0.74, 0.72], rough: 0.5 },
   biru: { color: [0.03, 0.12, 0.5], rough: 0.24 },
   kopi: { color: [0.045, 0.022, 0.012], rough: 0.12 },
   kertas: { color: [0.75, 0.72, 0.66], rough: 0.95 },
+  kertas_foto: { color: [0.905, 0.879, 0.823], rough: 0.75 },
   piringan: { color: [0.012, 0.012, 0.013], rough: 0.28 },
   kusen: { color: [0.03, 0.032, 0.036], rough: 0.42 },
   pensil: { color: [0.62, 0.36, 0.08], rough: 0.5 },
@@ -79,24 +79,35 @@ export interface SpillUniforms {
   uKeyDown: { value: Float32Array }
 }
 
-export type RoomBake = { kind: 'map'; night: THREE.Texture; day: THREE.Texture } | { kind: 'vertex' }
+/** Vertex light sits in COLOR_0 (the room at night) and COLOR_1 (the picture lights) */
+export type RoomBake = { kind: 'map'; night: THREE.Texture; gallery: THREE.Texture } | { kind: 'vertex' }
 
 /**
- * Diffuse light comes from the Cycles bake. Realtime lights only add the spill of the monitor portal,
- * so the room costs almost nothing per pixel.
+ * Diffuse light comes from two Cycles bakes: the room at night, and the picture lights on their own with one light per
+ * colour channel, so each can be switched without baking again. 2.4 is the brightness the bakes store as white.
+ * `leastShine` is what is left of the reflections where no light falls.
  */
-export function bindBakedRoomMaterial(m: THREE.MeshStandardMaterial, bake: RoomBake, keys?: SpillUniforms): THREE.MeshStandardMaterial {
+export function bindBakedRoomMaterial(
+  m: THREE.MeshStandardMaterial,
+  bake: RoomBake,
+  keys?: SpillUniforms,
+  leastShine = 0.3,
+): THREE.MeshStandardMaterial {
   if (bake.kind === 'map') {
     m.lightMap = bake.night
   } else {
     m.vertexColors = true
   }
-  const baked =
-    bake.kind === 'map'
-      ? 'texture2D(lightMap, vLightMapUv).rgb * uBakeRange'
-      : 'vColor.rgb * uBakeRange'
+  const map = bake.kind === 'map'
+  const night = map ? 'texture2D(lightMap, vLightMapUv).rgb' : 'vColor.rgb'
+  const gallery = map ? 'texture2D(tGallery, vLightMapUv).rgb' : 'vGallery'
   m.onBeforeCompile = (shader) => {
-    shader.uniforms.uBakeRange = bakeRange
+    shader.uniforms.uLamps = pictureLights
+    if (bake.kind === 'map') shader.uniforms.tGallery = { value: bake.gallery }
+    else
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute vec4 color_1;\nvarying vec3 vGallery;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n vGallery = color_1.rgb;')
     if (keys) {
       shader.uniforms.uKeyDown = keys.uKeyDown
       shader.vertexShader = shader.vertexShader
@@ -117,19 +128,19 @@ export function bindBakedRoomMaterial(m: THREE.MeshStandardMaterial, bake: RoomB
         )
     }
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uBakeRange;')
+      .replace('#include <common>', `#include <common>\nuniform vec3 uLamps;\n${map ? 'uniform sampler2D tGallery;' : 'varying vec3 vGallery;'}`)
       .replace('#include <color_fragment>', '')
       .replace(
         '#include <lights_fragment_end>',
         `#include <lights_fragment_end>
         {
-          vec3 bakedLight = ${baked};
+          vec3 bakedLight = (${night} + dot(${gallery}, uLamps) * vec3(1.0, 0.8, 0.57)) * 2.4;
           float lum = dot(bakedLight, vec3(0.3, 0.5, 0.2));
           reflectedLight.indirectDiffuse = bakedLight * material.diffuseColor;
-          reflectedLight.indirectSpecular *= mix(0.3, 1.0, smoothstep(0.0, 0.35, lum));
+          reflectedLight.indirectSpecular *= mix(${leastShine.toFixed(2)}, 1.0, smoothstep(0.0, 0.35, lum));
         }`,
       )
   }
-  m.customProgramCacheKey = () => `kamar:${bake.kind}:${keys ? 'tombol' : ''}`
+  m.customProgramCacheKey = () => `kamar:${bake.kind}:${keys ? 'tombol' : ''}:${leastShine}`
   return m
 }

@@ -1,61 +1,37 @@
 import * as THREE from 'three'
 import { certificateImage, PROFILE } from '../../data/profile'
 import { createCanvasTexture } from '../../islands/kit'
-import { photoTexture } from '../../world/PhotoAssets'
-import { ROOM_BOUNDS } from './layout'
-import { bakeRange } from './roomMaterials'
 import { LOGO } from '../../ui/logoPaths'
-
-/** Left/right position of the photo wall; clear of the opening and ending copy */
-export const GALLERY_X = -1.35
+import { bindBakedRoomMaterial, pictureLights, roomSurface } from './roomMaterials'
 
 const SANS = '"Plus Jakarta Sans", system-ui, sans-serif'
 
+/** Same order as the polaroids in blender/skrip/galeri.py */
 const PHOTOS = [
-  { file: '/assets/gallery/jam-gadang.jpg', label: 'Jam Gadang', x: -1.16, y: 1.76, rot: 0.035 },
-  { file: '/assets/gallery/kelok-9.png', label: 'Kelok 9', x: -0.88, y: 1.78, rot: -0.025 },
-  { file: '/assets/gallery/air-terjun-baburai.jpg', label: 'Air Terjun Baburai', x: -0.6, y: 1.75, rot: 0.03 },
-  { file: '/assets/gallery/simpang-siaga.jpg', label: 'Simpang Siaga', x: -1.03, y: 1.4, rot: -0.03 },
-  { file: '/assets/gallery/gapura-boyolali.jpg', label: 'Gapura Boyolali', x: -0.73, y: 1.38, rot: 0.025 },
+  { file: '/assets/gallery/jam-gadang.jpg', label: 'Jam Gadang' },
+  { file: '/assets/gallery/kelok-9.png', label: 'Kelok 9' },
+  { file: '/assets/gallery/air-terjun-baburai.jpg', label: 'Air Terjun Baburai' },
+  { file: '/assets/gallery/simpang-siaga.jpg', label: 'Simpang Siaga' },
+  { file: '/assets/gallery/gapura-boyolali.jpg', label: 'Gapura Boyolali' },
 ]
 
-/** Soft contact shadow so frames and prints sit on the wall instead of floating over the baked light */
-function shadowPlane(w: number, h: number, tex: THREE.Texture, strength: number) {
-  const m = new THREE.Mesh(
-    new THREE.PlaneGeometry(w * 1.5, h * 1.5),
-    new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: strength, depthWrite: false, color: '#000' }),
-  )
-  m.position.set(-w * 0.05, -h * 0.05, -0.002)
-  return m
+/** Width / height of each kind of print on the model */
+const SHAPE = { certificate: 1800 / 1272, portrait: 0.335 / 0.435, photo: 0.212 / 0.205 }
+
+/** A drawn picture for the UVs of the model, which count from the top */
+function drawn(w: number, h: number, paint: (ctx: CanvasRenderingContext2D, w: number, h: number) => void) {
+  const tex = createCanvasTexture(w, h, paint)
+  tex.flipY = false
+  return tex
 }
 
-/** Four bevelled mouldings with mitred corners */
-function frameGeometry(w: number, h: number, bar: number, depth: number) {
-  const outer = new THREE.Shape()
-  outer.moveTo(-w / 2, -h / 2)
-  outer.lineTo(w / 2, -h / 2)
-  outer.lineTo(w / 2, h / 2)
-  outer.lineTo(-w / 2, h / 2)
-  outer.closePath()
-  const hole = new THREE.Path()
-  hole.moveTo(-w / 2 + bar, -h / 2 + bar)
-  hole.lineTo(-w / 2 + bar, h / 2 - bar)
-  hole.lineTo(w / 2 - bar, h / 2 - bar)
-  hole.lineTo(w / 2 - bar, -h / 2 + bar)
-  hole.closePath()
-  outer.holes.push(hole)
-  const g = new THREE.ExtrudeGeometry(outer, { depth, bevelEnabled: true, bevelSize: 0.003, bevelThickness: 0.003, bevelSegments: 2 })
-  const uv = g.getAttribute('uv') as THREE.BufferAttribute
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 0.6, uv.getY(i) / 0.6)
-  return g
-}
-
-/** Puts a picture on a print, cropped to the print's shape (width / height) instead of squeezed */
+/** Puts a picture on a print, cropped to the print's shape instead of squeezed */
 function hang(mat: THREE.MeshStandardMaterial, file: string, shape: number) {
   new THREE.TextureLoader().load(
     file,
     (tex) => {
       tex.colorSpace = THREE.SRGBColorSpace
+      tex.flipY = false
       tex.anisotropy = 8
       const img = tex.image as { width: number; height: number }
       const a = img.width / img.height / shape
@@ -73,127 +49,135 @@ function hang(mat: THREE.MeshStandardMaterial, file: string, shape: number) {
   )
 }
 
+/**
+ * The wall with the framed certificate, the polaroids and the portrait, under three brass picture lights. Shapes and
+ * light come from Blender (blender/skrip/galeri.py); this puts the pictures in and switches the lights.
+ */
 export class WallGallery {
-  readonly group = new THREE.Group()
-  private readonly surfaces: THREE.MeshStandardMaterial[] = []
-  /** Baked light of the wall behind the frames, so sun and shadow run across the prints too */
-  private readonly tWall = { value: null as THREE.Texture | null }
+  private readonly surfaces: { mat: THREE.MeshStandardMaterial; out: number; on: number }[] = []
+  private readonly bulbs: THREE.MeshBasicMaterial[] = []
+  private readonly halos: THREE.Sprite[] = []
+  private readonly glow = drawn(128, 128, (ctx, w, h) => {
+    const g = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2)
+    g.addColorStop(0, 'rgba(255,255,255,0.8)')
+    g.addColorStop(0.3, 'rgba(255,255,255,0.26)')
+    g.addColorStop(0.65, 'rgba(255,255,255,0.05)')
+    g.addColorStop(1, 'rgba(255,255,255,0)')
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, w, h)
+  })
 
-  constructor() {
-    this.group.position.x = GALLERY_X
-    const wallZ = 0.02
-    const shadowTex = createCanvasTexture(128, 128, (ctx, w, h) => {
-      ctx.clearRect(0, 0, w, h)
-      ctx.filter = 'blur(9px)'
-      ctx.fillStyle = '#fff'
-      ctx.fillRect(24, 24, w - 48, h - 48)
-      ctx.filter = 'none'
-    })
-    const oak = new THREE.MeshStandardMaterial({
-      map: photoTexture('/textures/kamar/walnut_diff.webp', true),
-      normalMap: photoTexture('/textures/kamar/walnut_nor.webp', false),
-      color: '#e6d3c2',
-      roughness: 0.4,
-    })
-    this.track(oak)
-
-    const cert = new THREE.Group()
-    cert.position.set(-1.74, 1.58, wallZ)
-    cert.add(shadowPlane(0.7, 0.52, shadowTex, 0.55), new THREE.Mesh(frameGeometry(0.7, 0.52, 0.028, 0.022), oak))
-    const blank = createCanvasTexture(8, 8, (ctx, w, h) => {
-      ctx.fillStyle = '#faf8f4'
-      ctx.fillRect(0, 0, w, h)
-    })
-    const framed = this.print(0.65, 0.47, blank, 0.012, 0.35)
-    hang(framed.material as THREE.MeshStandardMaterial, certificateImage(PROFILE.certificates[0].sheets[0]), 0.65 / 0.47)
-    cert.add(framed)
-    this.group.add(cert)
-
-    const paper = this.track(new THREE.MeshStandardMaterial({ color: '#f4f1ea', roughness: 0.75 }))
-    const pin = new THREE.MeshStandardMaterial({ color: '#2563eb', roughness: 0.25 })
-    for (const p of PHOTOS) {
-      const g = new THREE.Group()
-      g.position.set(p.x, p.y, wallZ)
-      g.rotation.z = p.rot
-      const card = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.295, 0.003), paper)
-      card.position.z = 0.006
-      g.add(shadowPlane(0.24, 0.295, shadowTex, 0.42), card)
-      const label = createCanvasTexture(512, 112, (ctx, w, h) => {
-        ctx.fillStyle = '#f4f1ea'
-        ctx.fillRect(0, 0, w, h)
-        ctx.fillStyle = '#24314d'
-        ctx.font = `600 42px ${SANS}`
-        ctx.textAlign = 'center'
-        ctx.textBaseline = 'middle'
-        ctx.fillText(p.label, w / 2, h / 2)
-      })
-      const cap = this.print(0.215, 0.047, label, 0.0082, 0.75)
-      cap.position.y = -0.112
-      const photo = this.print(0.212, 0.205, null, 0.0082, 0.3)
-      photo.position.y = 0.024
-      const mat = photo.material as THREE.MeshStandardMaterial
-      mat.map = this.placeholderPhoto(p.label)
-      hang(mat, p.file, 0.212 / 0.205)
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.0075, 14, 10), pin)
-      head.position.set(0, 0.132, 0.014)
-      g.add(cap, photo, head)
-      this.group.add(g)
+  /** Dresses one mesh of the room model; false when it is not part of this wall */
+  take(part: string, matName: string, mesh: THREE.Mesh, scene: THREE.Scene): boolean {
+    const bulb = /^nyala_galeri_(\d)$/.exec(part)
+    if (bulb) {
+      const i = Number(bulb[1]) - 1
+      const mat = new THREE.MeshBasicMaterial({ color: '#000' })
+      mesh.material = mat
+      this.bulbs[i] = mat
+      this.halos[i] = this.halo(mesh)
+      scene.add(this.halos[i])
+      return true
     }
-
-    const portrait = new THREE.Group()
-    portrait.position.set(-0.28, 1.53, wallZ)
-    portrait.add(shadowPlane(0.38, 0.48, shadowTex, 0.55), new THREE.Mesh(frameGeometry(0.38, 0.48, 0.026, 0.022), oak))
-    const face = this.print(0.335, 0.435, this.monogramTexture(), 0.012, 0.3)
-    portrait.add(face)
-    this.group.add(portrait)
-    new THREE.TextureLoader().load(
-      '/assets/foto-portrait.jpg',
-      (tex) => {
-        tex.colorSpace = THREE.SRGBColorSpace
-        ;(face.material as THREE.MeshStandardMaterial).map = tex
-      },
-      undefined,
-      () => undefined,
-    )
+    if (part.startsWith('cetak_')) {
+      mesh.material = this.lit(this.picture(part.slice('cetak_'.length)))
+      return true
+    }
+    if (part.startsWith('galeri_')) {
+      const mat = roomSurface(matName)
+      if (matName === 'kuningan') {
+        // Brass is all reflection, so it may not go dark where no light falls on it
+        const lamp = part === 'galeri_lampu'
+        mat.metalness = lamp ? 0.82 : 1
+        this.reflect(mat, 0.3, lamp ? 3 : 1.3)
+        mesh.material = bindBakedRoomMaterial(mat, { kind: 'vertex' }, undefined, 0.9)
+      } else mesh.material = this.lit(mat)
+      return true
+    }
+    return false
   }
 
-  private track<T extends THREE.MeshStandardMaterial>(mat: T): T {
-    this.surfaces.push(mat)
-    const { left, right, height } = ROOM_BOUNDS
-    mat.onBeforeCompile = (shader) => {
-      shader.uniforms.tWall = this.tWall
-      shader.uniforms.uBakeRange = bakeRange
-      shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec2 vWall;')
-        .replace(
-          '#include <begin_vertex>',
-          `#include <begin_vertex>
-           vec4 wallPos = modelMatrix * vec4(position, 1.0);
-           vWall = vec2((wallPos.x - (${left.toFixed(3)})) / ${(right - left).toFixed(3)}, 1.0 - wallPos.y / ${height.toFixed(3)});`,
-        )
-      shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec2 vWall;\nuniform sampler2D tWall;\nuniform float uBakeRange;')
-        .replace(
-          '#include <lights_fragment_end>',
-          `#include <lights_fragment_end>
-           reflectedLight.directDiffuse = vec3(0.0);
-           reflectedLight.indirectDiffuse = texture2D(tWall, vWall).rgb * uBakeRange * material.diffuseColor;`,
-        )
+  /** Lets a surface mirror this wall: `out` is how strongly with the lights off, `on` with the lights on */
+  reflect(mat: THREE.MeshStandardMaterial, out: number, on: number) {
+    this.surfaces.push({ mat, out, on })
+  }
+
+  /** What is seen from in front of this wall, taken with the lights on */
+  setReflections(env: THREE.Texture) {
+    for (const { mat } of this.surfaces) mat.envMap = env
+  }
+
+  /** Shows the bulbs and shines as bright as the lights are now */
+  update() {
+    const v = pictureLights.value
+    for (let i = 0; i < 3; i++) {
+      const on = v.getComponent(i)
+      this.bulbs[i]?.color.setRGB(0.012 + 3.4 * on, 0.011 + 2.55 * on, 0.01 + 1.6 * on)
+      if (this.halos[i]) {
+        this.halos[i].material.opacity = 0.5 * on
+        this.halos[i].visible = on > 0.01
+      }
     }
-    mat.customProgramCacheKey = () => 'dinding-foto'
+    const lit = Math.max(v.x, v.y, v.z)
+    for (const { mat, out, on } of this.surfaces) mat.envMapIntensity = out + (on - out) * lit
+  }
+
+  private lit(mat: THREE.MeshStandardMaterial) {
+    this.reflect(mat, 0.12, 0.9)
+    return bindBakedRoomMaterial(mat, { kind: 'vertex' })
+  }
+
+  private halo(bulb: THREE.Mesh) {
+    const box = new THREE.Box3().setFromObject(bulb)
+    const sprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: this.glow, color: '#ffc98a', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
+    )
+    box.getCenter(sprite.position)
+    sprite.position.y -= 0.02
+    sprite.scale.set(box.max.x - box.min.x + 0.3, 0.26, 1)
+    return sprite
+  }
+
+  private picture(name: string): THREE.MeshStandardMaterial {
+    const mat = new THREE.MeshStandardMaterial({ name: `cetak_${name}`, roughness: 0.42 })
+    const photo = /^foto_(\d)$/.exec(name)
+    if (photo) {
+      const p = PHOTOS[Number(photo[1]) - 1]
+      mat.map = this.placeholderPhoto(p.label)
+      hang(mat, p.file, SHAPE.photo)
+    } else if (name === 'label') {
+      mat.map = this.labels()
+      mat.roughness = 0.75
+    } else if (name === 'potret') {
+      mat.map = this.monogram()
+      hang(mat, PROFILE.identity.portrait, SHAPE.portrait)
+    } else {
+      mat.map = drawn(8, 8, (ctx, w, h) => {
+        ctx.fillStyle = '#faf8f4'
+        ctx.fillRect(0, 0, w, h)
+      })
+      hang(mat, certificateImage(PROFILE.certificates[0].sheets[0]), SHAPE.certificate)
+    }
     return mat
   }
 
-  private print(w: number, h: number, map: THREE.Texture | null, z: number, rough: number) {
-    const mat = this.track(new THREE.MeshStandardMaterial({ map, roughness: rough }))
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat)
-    m.position.z = z
-    return m
+  /** The names under the photos, one below the other */
+  private labels() {
+    return drawn(512, 112 * PHOTOS.length, (ctx, w, h) => {
+      const row = h / PHOTOS.length
+      ctx.fillStyle = '#f4f1ea'
+      ctx.fillRect(0, 0, w, h)
+      ctx.fillStyle = '#24314d'
+      ctx.font = `600 42px ${SANS}`
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      PHOTOS.forEach((p, i) => ctx.fillText(p.label, w / 2, row * (i + 0.5)))
+    })
   }
 
   /** Shown for photos that are missing from public/assets/gallery */
   private placeholderPhoto(label: string) {
-    return createCanvasTexture(256, 248, (ctx, w, h) => {
+    return drawn(256, 248, (ctx, w, h) => {
       const g = ctx.createLinearGradient(0, 0, 0, h)
       g.addColorStop(0, '#7fa7dc')
       g.addColorStop(0.55, '#e7d5bd')
@@ -215,8 +199,9 @@ export class WallGallery {
     })
   }
 
-  private monogramTexture() {
-    return createCanvasTexture(640, 832, (ctx, w, h) => {
+  /** Shown until the portrait has loaded */
+  private monogram() {
+    return drawn(640, 832, (ctx, w, h) => {
       ctx.fillStyle = '#f2efe8'
       ctx.fillRect(0, 0, w, h)
       ctx.fillStyle = '#0c1a38'
@@ -243,13 +228,5 @@ export class WallGallery {
       ctx.font = `600 27px ${SANS}`
       ctx.fillText('Bekasi, Padang, Boyolali', w / 2, 656)
     })
-  }
-
-  setMood(wallLight: THREE.Texture, env: THREE.Texture | null) {
-    this.tWall.value = wallLight
-    for (const m of this.surfaces) {
-      m.envMap = env
-      m.envMapIntensity = 0.5
-    }
   }
 }

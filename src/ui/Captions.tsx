@@ -331,9 +331,9 @@ const FRAMED = PROFILE.certificates[0]
 
 function RoomAboutCaption({ onOpenCertificate }: Pick<CaptionsProps, 'onOpenCertificate'>) {
   const local = useJourney((s) => (s.segment === 'roomAbout' ? s.local : -1))
-  const active = local >= 0.14 && local <= 0.92
-  // The camera leaves the framed certificate at 0.6 and reaches the photos at 0.85
-  const stage = local < 0.68 ? 'cert' : 'photos'
+  const active = local >= 0.3 && local <= 0.98
+  // The camera leaves the framed certificate at 0.68 and reaches the photos at 0.85
+  const stage = local < 0.75 ? 'cert' : 'photos'
 
   return (
     <section className={`cave-hud ${active ? 'is-on' : ''}`} aria-hidden={!active}>
