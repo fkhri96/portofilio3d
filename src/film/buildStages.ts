@@ -17,7 +17,7 @@ export const BUILD_WINDOW = {
   worldWeb: [0.22, 0.72],
   worldAi: [0.0, 0.64],
   kelok9: [0.05, 0.6],
-  boyolali: [-0.02, 0.6],
+  boyolali: [-0.017, 0.504],
 } as const satisfies Partial<Record<SegmentId, readonly [number, number]>>
 
 export const buildProgress = (segment: keyof typeof BUILD_WINDOW, local: number) => {

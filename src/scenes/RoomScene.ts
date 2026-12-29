@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { getMaterials } from '../engine/materials'
 import { ENTRY, through } from '../film/entry'
+import { EXIT } from '../film/exit'
 import { musicBus } from '../film/journey'
 import { createCanvasTexture } from '../islands/kit'
 import { gltfLoader, photoTexture } from '../world/PhotoAssets'
@@ -52,8 +53,8 @@ interface Shot {
 
 /**
  * Ael's room at night, modelled in Blender and lit with Cycles. For the ending the picture lights on the photo wall come on.
- * The PC types by itself; scrolling runs a command, and the display becomes a live window into the next world.
- * Each visitor enters through their own kind of display: monitor, laptop (tablets) or phone.
+ * The PC types by itself; scrolling runs a command, and the way leads through the glass of the display into the computer
+ * and, at the end of the journey, back out of it. Each visitor enters through their own kind of display: monitor, laptop (tablets) or phone.
  */
 export class RoomScene {
   readonly scene = new THREE.Scene()
@@ -86,6 +87,7 @@ export class RoomScene {
   private intro = 1
   /** Seconds since the room began to come on */
   private since = Infinity
+  private lastEnding = -1
   /** Metres per ENTRY unit at which the camera goes through the glass */
   private speed = 0.045
   private readonly curPos = new THREE.Vector3(-0.55, 1.36, 2.45)
@@ -424,18 +426,6 @@ export class RoomScene {
     }
   }
 
-  /** The next (or previous) world, rendered by the director while the portal is visible */
-  setWorld(texture: THREE.Texture | null, tint: THREE.ColorRepresentation, title: string) {
-    this.gates[this.device].setWorld(texture, tint, title)
-  }
-
-  private setPortal(open: number, lock: number, glass: number, matrix: number, drawing: THREE.Vector2) {
-    for (const [name, gate] of Object.entries(this.gates)) {
-      if (name === this.device) gate.setPortal(open, lock, glass, matrix, drawing)
-      else gate.setPortal(0, 0, 0, 0, drawing)
-    }
-  }
-
   private place(shot: Shot, fov: number, shiftX: number, shiftY: number) {
     const w = window.innerWidth
     const h = window.innerHeight
@@ -539,75 +529,107 @@ export class RoomScene {
     return { pos: new THREE.Vector3(x + 0.03, y, away), look: new THREE.Vector3(x, y, 0) }
   }
 
+  /** Where the camera stands once it has come out of the display, before it turns to the photo wall */
+  private deskShot(isPortrait: boolean): Shot {
+    const back = isPortrait ? 0.55 : 0
+    return this.device === 'laptop'
+      ? { pos: new THREE.Vector3(0.95, 1.34, 1.75 + back * 0.4), look: new THREE.Vector3(1.32, 1.04, 0.3) }
+      : { pos: new THREE.Vector3(0.1, 1.32, 1.9 + back), look: new THREE.Vector3(0.5, 1.12, 0.3) }
+  }
+
+  /** The display on the way out: the camera flies out of it just as fast as it goes on from there */
+  wayBack(isPortrait: boolean): Window3D {
+    this.device = visitorDevice()
+    const gate = this.gates[this.device]
+    const cover = gate.coverDistance(DIVE_FOV, this.aspect)
+    const length = EXIT.desk[1] - EXIT.desk[0]
+    const far = this.deskShot(isPortrait).pos.distanceTo(gate.axis(cover))
+    // Small displays stand for the same board, so the same pace there is less of it here
+    const speed = Math.min((1.9 * far) / length, 0.11 * cover)
+    return gate.window(DIVE_FOV, this.aspect, speed)
+  }
+
   /**
-   * Ending: out of the display, back until the whole photo wall is in view while its lights come on, along the pictures,
-   * then to the desk. Mirrors the opening, so the journey closes where it started.
+   * Ending: backwards out of the display to the desk, along the photo wall, and back to the desk.
+   * @param vh position on the page, see EXIT
+   * @param inside picture of what lies behind the glass, drawn for the camera as this call leaves it
    */
   updateEnding(
-    t: number,
+    vh: number,
     time: number,
     dt: number,
     pointerX: number,
     pointerY: number,
     isPortrait: boolean,
+    inside: THREE.Texture | null,
     drawing: THREE.Vector2,
   ) {
+    const window = this.wayBack(isPortrait)
+    const gate = this.gates[this.device]
+    // Share of the way from the glass to the last view of the desk, in the measure of the stops below
+    const t = 0.15 + (vh - EXIT.desk[1]) / 380
     this.switchPictureLights(dt, t)
     // Someone who jumped here during the opening finds every lamp on
     this.powerOn(POWER_ON_SECONDS)
-    this.device = visitorDevice()
-    const gate = this.gates[this.device]
-    const screen: Shot = { pos: gate.axis(gate.coverDistance(DIVE_FOV, this.aspect)), look: gate.center.clone() }
     const desk: Shot = this.device !== 'monitor'
       ? this.heroShot(isPortrait)
       : { pos: new THREE.Vector3(-0.42, 1.3, 2.16), look: new THREE.Vector3(0.76, 1.08, 0.34) }
-    const back = isPortrait ? 0.55 : 0
     // The caption covers the lower part of the screen; the pictures stay above it
-    const low = isPortrait ? 0.6 : THREE.MathUtils.clamp(1 - 150 / window.innerHeight, 0.62, 0.82)
+    const low = isPortrait ? 0.6 : THREE.MathUtils.clamp(1 - 150 / globalThis.innerHeight, 0.62, 0.82)
     const fov = isPortrait ? 52 : 40
-    const stops: (Shot & { t: number })[] = [
-      { t: 0.0, ...screen },
-      { t: 0.03, ...screen },
-      this.device === 'laptop'
-        ? { t: 0.15, pos: new THREE.Vector3(0.95, 1.34, 1.75 + back * 0.4), look: new THREE.Vector3(1.32, 1.04, 0.3) }
-        : { t: 0.15, pos: new THREE.Vector3(0.1, 1.32, 1.9 + back), look: new THREE.Vector3(0.5, 1.12, 0.3) },
-      { t: 0.27, ...this.facing(-2.36, 1.0, isPortrait ? 1.3 : 2.35, 1.5, low, fov) },
-      { t: 0.35, ...this.facing(isPortrait ? -3.09 : -3.04, 1.322, 0.83, 0.88, low, fov) },
-      { t: 0.43, ...this.facing(isPortrait ? -3.09 : -3.07, 1.322, 0.77, 0.7, low, fov) },
-      { t: 0.54, ...this.facing(-2.2, 1.228, 0.9, 0.86, low, fov) },
-      { t: 0.64, ...this.facing(isPortrait ? -1.68 : -1.96, 1.24, isPortrait ? 0.62 : 0.9, 0.8, low, fov) },
-      { t: 0.84, ...desk },
-      { t: 1.0, ...desk },
-    ]
-    let i = 0
-    while (i < stops.length - 2 && t > stops[i + 1].t) i++
-    const a = stops[i]
-    const b = stops[i + 1]
-    const k = smooth(a.t, b.t, t)
-    this.targetPos.lerpVectors(a.pos, b.pos, k)
-    this.targetLook.lerpVectors(a.look, b.look, k)
-    const free = smooth(0.05, 0.2, t) * (isPortrait ? 0.4 : 1)
+    const out = through(EXIT.desk, vh)
+    const first = this.deskShot(isPortrait)
+    if (out < 1) {
+      // Out of the glass along its axis, without slowing down there, then round to the first view of the desk
+      const s2 = out * out
+      const s3 = s2 * out
+      gate.axis(window.cover, this.targetPos).multiplyScalar(2 * s3 - 3 * s2 + 1)
+      this.targetPos.addScaledVector(gate.normal, window.speed * (EXIT.desk[1] - EXIT.desk[0]) * (s3 - 2 * s2 + out))
+      this.targetPos.addScaledVector(first.pos, 3 * s2 - 2 * s3)
+      this.targetLook.lerpVectors(gate.center, first.look, smooth(0.12, 1, out))
+    } else {
+      const stops: (Shot & { t: number })[] = [
+        { t: 0.15, ...first },
+        { t: 0.27, ...this.facing(-2.36, 1.0, isPortrait ? 1.3 : 2.35, 1.5, low, fov) },
+        { t: 0.35, ...this.facing(isPortrait ? -3.09 : -3.04, 1.322, 0.83, 0.88, low, fov) },
+        { t: 0.43, ...this.facing(isPortrait ? -3.09 : -3.07, 1.322, 0.77, 0.7, low, fov) },
+        { t: 0.54, ...this.facing(-2.2, 1.228, 0.9, 0.86, low, fov) },
+        { t: 0.64, ...this.facing(isPortrait ? -1.68 : -1.96, 1.24, isPortrait ? 0.62 : 0.9, 0.8, low, fov) },
+        { t: 0.84, ...desk },
+        { t: 1.0, ...desk },
+      ]
+      let i = 0
+      while (i < stops.length - 2 && t > stops[i + 1].t) i++
+      const a = stops[i]
+      const b = stops[i + 1]
+      const k = smooth(a.t, b.t, t)
+      this.targetPos.lerpVectors(a.pos, b.pos, k)
+      this.targetLook.lerpVectors(a.look, b.look, k)
+    }
+    const free = smooth(0.3, 1, out) * (isPortrait ? 0.4 : 1)
     this.targetPos.x += pointerX * 0.05 * free
     this.targetPos.y += pointerY * 0.03 * free
 
-    const damp = 1 - Math.exp(-dt * THREE.MathUtils.lerp(60, 6, smooth(0.03, 0.16, t)))
+    // Exact at the glass, where the camera of the board takes over
+    const jumped = time - this.lastEnding > 0.4
+    this.lastEnding = time
+    const damp = jumped || out < 0.12 ? 1 : 1 - Math.exp(-dt * THREE.MathUtils.lerp(40, 6, smooth(0.12, 1, out)))
     this.curPos.lerp(this.targetPos, damp)
     this.curLook.lerp(this.targetLook, damp)
 
     const contact = smooth(0.68, 0.9, t)
-    const out = smooth(0.03, 0.17, t)
     const roomFov = isPortrait ? THREE.MathUtils.lerp(52, 46, contact) : 40
     this.place(
       { pos: this.curPos, look: this.curLook },
-      THREE.MathUtils.lerp(DIVE_FOV, roomFov, out),
+      THREE.MathUtils.lerp(DIVE_FOV, roomFov, smooth(0, 1, out)),
       isPortrait ? 0 : -0.12 * contact,
       isPortrait ? 0.17 * contact : 0,
     )
 
-    const open = 1 - clamp01((t - 0.1) / 0.1)
-    this.setPortal(open, 1 - smooth(0.055, 0.12, t), Math.sin(Math.PI * smooth(0, 0.11, t)), 1 - clamp01(t / 0.085), drawing)
-    this.animateDetails(time, dt, 0)
-    return open
+    const clear = inside ? 1 - through(EXIT.close, vh) : 0
+    for (const g of Object.values(this.gates)) g.setClear(g === gate ? clear : 0, 1 - smooth(0.4, 0.8, clear), inside, drawing)
+    // The terminal goes once the camera has turned away from it
+    this.animateDetails(time, dt, t < 0.26 ? 1 : 0)
   }
 }
 

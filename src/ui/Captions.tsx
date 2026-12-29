@@ -271,8 +271,9 @@ const SCHOOL = [...PROFILE.education].reverse()
 
 function BoyolaliCaption({ onOpenCertificate }: Pick<CaptionsProps, 'onOpenCertificate'>) {
   const local = useJourney((s) => (s.segment === 'boyolali' ? s.local : -1))
-  const active = local >= 0.05 && local <= 0.94
-  const showCertificates = local >= BUILD_WINDOW.boyolali[1] + 0.06
+  // Makes way before the camera leaves for the dial of the clock
+  const active = local >= 0.042 && local <= 0.79
+  const showCertificates = local >= BUILD_WINDOW.boyolali[1] + 0.05
   const progress = buildProgress('boyolali', Math.max(0, local))
   const stage = stageAt(progress)
   const birth = PROFILE.boyolaliNotes[0]
@@ -329,9 +330,9 @@ const FRAMED = PROFILE.certificates[0]
 
 function RoomAboutCaption({ onOpenCertificate }: Pick<CaptionsProps, 'onOpenCertificate'>) {
   const local = useJourney((s) => (s.segment === 'roomAbout' ? s.local : -1))
-  const active = local >= 0.3 && local <= 0.98
-  // The camera leaves the framed certificate at 0.68 and reaches the photos at 0.85
-  const stage = local < 0.75 ? 'cert' : 'photos'
+  const active = local >= 0.457 && local <= 0.985
+  // The camera leaves the framed certificate at 0.75 and reaches the photos at 0.88
+  const stage = local < 0.806 ? 'cert' : 'photos'
 
   return (
     <section className={`cave-hud ${active ? 'is-on' : ''}`} aria-hidden={!active}>

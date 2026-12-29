@@ -23,7 +23,7 @@ const CROSSINGS: readonly Crossing[] = [
   { from: 'routeMap', leave: 0.92, to: 'kelok9', arrive: 0.1, before: { light: '#fff4e4', shade: '#9db2c8' }, after: { light: '#f6f3ea', shade: '#a9bac6' } },
   { from: 'kelok9', leave: 0.935, to: 'worldRoblox', arrive: 0.1, before: { light: '#f3f4ee', shade: '#aebfc6' }, after: { light: '#f8f0df', shade: '#9fb4b2' } },
   { from: 'worldRoblox', leave: 0.885, to: 'bridge', arrive: 0.06, before: { light: '#f4fbf9', shade: '#86adac' }, after: { light: '#38585a', shade: '#071012' }, fall: 1 },
-  { from: 'bridge', leave: 0.94, to: 'boyolali', arrive: 0.09, before: { light: '#9aa1bf', shade: '#3b4260' }, after: { light: '#7d86a8', shade: '#2d3450', below: '#2c1c10' } },
+  { from: 'bridge', leave: 0.94, to: 'boyolali', arrive: 0.076, before: { light: '#9aa1bf', shade: '#3b4260' }, after: { light: '#7d86a8', shade: '#2d3450', below: '#2c1c10' } },
 ]
 
 export interface Passage {

@@ -1,19 +1,30 @@
 import * as THREE from 'three'
 import { BUILD_WINDOW } from '../film/buildStages'
+import { EXIT } from '../film/exit'
+import { segmentRange, TOTAL_VH } from '../film/journey'
 import { HOURS } from '../world/hours'
 import { BakedWorld, shot } from './BakedWorld'
 
 /** Middle of the dial and its distance from the tower axis, as modelled */
 const DIAL_Y = 19.05
 const DIAL_Z = 1.745
+/** The dial that looks east, where the camera ends up; the radius takes in its black rim */
+const DIAL = { hands: 1, radius: 0.915, frame: new THREE.Matrix4() }
+DIAL.frame.makeBasis(new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0)).setPosition(DIAL_Z, DIAL_Y, 0)
+
+export const MINUTE_HAND = { length: 0.67, width: 0.038 }
+
+/** Share of the segment in which the camera goes round the tower; then it makes for the dial */
+const ROUND = 1 - (EXIT.approach[1] - EXIT.approach[0] - 10) / ((segmentRange('boyolali').end - segmentRange('boyolali').start) * TOTAL_VH)
 
 /** Authentic Jam Gadang Bukittinggi clock face (Roman numerals with 'IIII' for 4!) */
-function createJamGadangClockTexture(): THREE.CanvasTexture {
+function createJamGadangClockTexture(size: number): THREE.CanvasTexture {
   const S = 1024
   const cv = document.createElement('canvas')
-  cv.width = S
-  cv.height = S
+  cv.width = size
+  cv.height = size
   const x = cv.getContext('2d')!
+  x.scale(size / S, size / S)
 
   const g = x.createRadialGradient(S / 2, S / 2, 40, S / 2, S / 2, S / 2)
   g.addColorStop(0, '#f8f5ea')
@@ -101,6 +112,8 @@ function createClockHandGeo(len: number, w: number, tail: number): THREE.Extrude
 /** Jam Gadang and its square in Bukittinggi at true size, modelled and light-baked in Blender (see blender/skrip/jam_run.py). */
 export class JamGadangScene extends BakedWorld {
   private readonly hands: { hour: THREE.Mesh; minute: THREE.Mesh }[] = []
+  /** Turns the minute hand has made on top of the time of day, 0 to 1 */
+  private turned = 0
 
   constructor(renderer: THREE.WebGLRenderer, isMobile: boolean) {
     super(
@@ -118,7 +131,7 @@ export class JamGadangScene extends BakedWorld {
           shot(0.66, [26, -3, 20], [0, 0, 16.4], 46),
           shot(0.82, [31, 9, 20], [0, 0, 13.8], 46),
           shot(1.0, [30, 17.5, 21.5], [0, 0, 14.2], 46),
-        ],
+        ].map((s) => ({ ...s, t: s.t * ROUND })),
         lightmaps: {
           J_menara: { url: '/textures/jamgadang/lm_jamgadang.webp', channel: 1 },
           J_tanah: { url: '/textures/jamgadang/lm_pelataran.webp', channel: 1 },
@@ -162,14 +175,14 @@ export class JamGadangScene extends BakedWorld {
   protected readonly farGroundY = -0.32
 
   protected adjust(name: string, m: THREE.MeshStandardMaterial) {
-    if (name === 'BYL_jam_muka') m.map = createJamGadangClockTexture()
+    if (name === 'BYL_jam_muka') m.map = createJamGadangClockTexture(this.isMobile ? 1024 : 2048)
   }
 
   /** Four pairs of hands, one per dial, showing the visitor's own time */
   protected onDressed() {
     const material = new THREE.MeshStandardMaterial({ color: '#0d0f12', roughness: 0.4, metalness: 0.4 })
     const hourGeo = createClockHandGeo(0.42, 0.055, 0.1)
-    const minuteGeo = createClockHandGeo(0.67, 0.038, 0.16)
+    const minuteGeo = createClockHandGeo(MINUTE_HAND.length, MINUTE_HAND.width, 0.16)
     for (let i = 0; i < 4; i++) {
       const face = new THREE.Group()
       face.rotation.y = (i * Math.PI) / 2
@@ -184,9 +197,13 @@ export class JamGadangScene extends BakedWorld {
   }
 
   protected animate() {
+    this.pointHands()
+  }
+
+  private pointHands() {
     const shown = THREE.MathUtils.smoothstep(this.built(0), 0.93, 0.96)
     const now = new Date()
-    const minutes = now.getMinutes() + now.getSeconds() / 60
+    const minutes = now.getMinutes() + now.getSeconds() / 60 + this.turned * 60
     const hours = (now.getHours() % 12) + minutes / 60
     for (const { hour, minute } of this.hands) {
       hour.visible = minute.visible = shown > 0.01
@@ -195,5 +212,58 @@ export class JamGadangScene extends BakedWorld {
       hour.rotation.z = (-hours / 12) * Math.PI * 2
       minute.rotation.z = (-minutes / 60) * Math.PI * 2
     }
+  }
+
+  /** The frame of the dial the camera ends up at: x to the right of whoever looks at it, z towards them */
+  get dial(): THREE.Matrix4 {
+    return DIAL.frame
+  }
+
+  /** Where the minute hand stands by the time of day, clockwise from the top */
+  get minuteAngle(): number {
+    const now = new Date()
+    return ((now.getMinutes() + now.getSeconds() / 60) / 60) * Math.PI * 2
+  }
+
+  private readonly to = { pos: new THREE.Vector3(), dir: new THREE.Vector3(), look: new THREE.Vector3(), centre: new THREE.Vector3() }
+
+  /**
+   * Leaves the way round the tower and goes straight up to the dial, until it fills the height of the screen (or the
+   * width of an upright one). Call after `update`.
+   * @param near 0..1 from the last view over the town to the dial
+   * @param turn 0..1 one turn of the minute hand, during which the camera only drifts a little closer
+   * @returns pixels of the window per metre on the dial
+   */
+  approach(near: number, turn: number, elapsed: number): number {
+    if (turn !== this.turned) {
+      this.turned = turn
+      this.pointHands()
+    }
+    const { camera: cam, to } = this
+    const w = window.innerWidth
+    const h = window.innerHeight
+    if (near <= 0) return 0
+    const half = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2)
+    const last = Math.max(DIAL.radius / (0.88 * half), DIAL.radius / (0.92 * half * (w / Math.max(1, h)))) / (1 + 0.07 * THREE.MathUtils.smoothstep(turn, 0, 1))
+    to.centre.setFromMatrixPosition(DIAL.frame)
+    to.dir.subVectors(cam.position, to.centre)
+    const first = to.dir.length()
+    // Equal steps look equally fast only if each covers the same share of what is left
+    const away = Math.exp(THREE.MathUtils.lerp(Math.log(first), Math.log(last), THREE.MathUtils.smootherstep(near, 0, 1)))
+    const straight = THREE.MathUtils.smoothstep(near, 0, 0.82)
+    to.dir.normalize().lerp(new THREE.Vector3(1, 0, 0), straight).normalize()
+    to.pos.copy(to.centre).addScaledVector(to.dir, away)
+    to.look.set(0, 0, -1).applyQuaternion(cam.quaternion).multiplyScalar(first).add(cam.position).lerp(to.centre, THREE.MathUtils.smoothstep(near, 0, 0.55))
+    cam.position.copy(to.pos)
+    cam.lookAt(to.look)
+    const view = cam.view
+    if (view?.enabled) {
+      const rest = 1 - THREE.MathUtils.smoothstep(near, 0, 0.6)
+      cam.setViewOffset(w, h, view.offsetX * rest, view.offsetY * rest, w, h)
+    }
+    cam.updateProjectionMatrix()
+    cam.updateMatrixWorld()
+    this.follow(elapsed)
+    return h / 2 / (half * away)
   }
 }

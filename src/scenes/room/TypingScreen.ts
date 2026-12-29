@@ -1,7 +1,6 @@
 import * as THREE from 'three'
 import { HOURS } from '../../world/hours'
 import type { PrintedWord } from '../circuit/CodeWords'
-import type { GateLook } from './screenMaterial'
 
 const MONO = '"JetBrains Mono", Consolas, monospace'
 const SANS = '"Plus Jakarta Sans", system-ui, sans-serif'
@@ -142,10 +141,6 @@ interface Layout {
   /** Height of the terminal once it has slid in */
   terminal: number
   command: string
-  /** The window that opens on this display, as shares of the glass, origin at the lower left */
-  window: GateLook['from']
-  /** Title bar of that window as a share of the glass height */
-  bar: number
   /** Seconds per keystroke, relative to the monitor */
   pace: number
   firstFile: number
@@ -154,17 +149,14 @@ interface Layout {
 const LAYOUTS = {
   monitor: {
     w: 1280, h: 720, files: WIDE, font: 21, line: 35, gutter: 58, sidebar: 236, top: 48, status: 34, terminal: 282,
-    window: { x: 0.575, y: 0.56, w: 0.68, h: 0.68 }, bar: 0.056,
     command: 'npm run jelajah -- --mulai boyolali', pace: 1, firstFile: 0,
   },
   laptop: {
     w: 1024, h: 640, files: WIDE, font: 19, line: 32, gutter: 52, sidebar: 0, top: 44, status: 30, terminal: 258,
-    window: { x: 0.5, y: 0.56, w: 0.76, h: 0.72 }, bar: 0.062,
     command: 'npm run jelajah -- --mulai boyolali', pace: 1.4, firstFile: 1,
   },
   phone: {
     w: 540, h: 1192, files: NARROW, font: 25, line: 42, gutter: 50, sidebar: 0, top: 136, status: 56, terminal: 372,
-    window: { x: 0.5, y: 0.56, w: 0.84, h: 0.46 }, bar: 0,
     command: 'npm run jelajah', pace: 1.25, firstFile: 0,
   },
 } satisfies Record<string, Layout>
@@ -213,7 +205,8 @@ function keyLabel(ch: string): string {
  */
 export class TypingScreen {
   readonly texture: THREE.CanvasTexture
-  readonly look: GateLook
+  /** Radius of its corners as a share of the height */
+  readonly corner: number
   /** Height of the status bar as a share of the display */
   readonly status: number
   /** Called with a keyboard label for every typed character */
@@ -234,6 +227,8 @@ export class TypingScreen {
   /** 0..1 how far the terminal has slid up */
   private slid = 0
   private seed: number
+  /** On the way out of the computer the terminal has the whole journey behind it */
+  private finished = false
   /** The first file after a restart is written at a run, so there is something to read before long */
   private hurry = false
   /** While set, every word that is drawn is noted down with its place on the display */
@@ -250,11 +245,7 @@ export class TypingScreen {
     this.texture = new THREE.CanvasTexture(canvas)
     this.texture.colorSpace = THREE.SRGBColorSpace
     this.texture.anisotropy = 8
-    this.look = {
-      from: o.window,
-      corner: kind === 'phone' ? 0.045 : 0,
-      bar: o.bar,
-    }
+    this.corner = kind === 'phone' ? 0.045 : 0
 
     o.files.forEach((_, i) => {
       const file = (i + o.firstFile) % o.files.length
@@ -319,6 +310,13 @@ export class TypingScreen {
       }
     }
     if (dirty) this.draw()
+  }
+
+  /** @param finished the stops of the journey are done, not just ready */
+  finish(finished: boolean) {
+    if (finished === this.finished) return
+    this.finished = finished
+    this.draw()
   }
 
   /** Where each word of the present picture stands, for the moment they come off the glass */
@@ -511,9 +509,9 @@ export class TypingScreen {
       this.print(width < 700 ? (short ?? place) : place, x + 24, y(i + 2), row)
       ctx.textAlign = 'right'
       ctx.fillStyle = COLOR.number
-      this.print(clock, right - size * 3.4, y(i + 2), row)
+      this.print(clock, right - size * (this.finished ? 5 : 3.4), y(i + 2), row)
       ctx.fillStyle = COLOR.string
-      this.print('siap', right, y(i + 2), row)
+      this.print(this.finished ? 'selesai' : 'siap', right, y(i + 2), row)
       ctx.textAlign = 'left'
     }
     ctx.restore()

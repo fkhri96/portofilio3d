@@ -1,19 +1,21 @@
 import * as THREE from 'three'
 import { passageAt } from '../film/crossings'
 import { ENTRY, through } from '../film/entry'
+import { EXIT } from '../film/exit'
 import { segmentRange, TOTAL_VH } from '../film/journey'
 import { BaburaiScene } from '../scenes/BaburaiScene'
 import { BoyolaliComplexScene } from '../scenes/BoyolaliComplexScene'
 import { CaveTunnelScene } from '../scenes/CaveTunnelScene'
-import { CircuitScene } from '../scenes/CircuitScene'
+import { CircuitScene, type Window3D } from '../scenes/CircuitScene'
 import { SimpangSiagaScene } from '../scenes/SimpangSiagaScene'
-import { JamGadangScene } from '../scenes/JamGadangScene'
+import { JamGadangScene, MINUTE_HAND } from '../scenes/JamGadangScene'
 import { RoomScene } from '../scenes/RoomScene'
 import { POWER_ON_SECONDS } from '../scenes/room/powerOn'
 import { RouteMapScene } from '../scenes/RouteMapScene'
 import { Kelok9Scene } from '../scenes/Kelok9Scene'
 import type { BakedWorld, WorldLoading } from '../scenes/BakedWorld'
 import { ArchPass } from '../world/ArchPass'
+import { SweepPass } from '../world/SweepPass'
 import { CloudPass } from '../world/CloudPass'
 import { PHOTO_TONE } from '../world/Hour'
 
@@ -21,7 +23,7 @@ import { PHOTO_TONE } from '../world/Hour'
 const EXPOSURE = { night: 1.18, morning: 1.16 }
 
 const smooth = (a: number, b: number, v: number) => THREE.MathUtils.smoothstep(v, a, b)
-/** So close to a place (share of the page) that it is wanted at once: 170 of the 2480 vh */
+/** So close to a place (share of the page) that it is wanted at once: 180 vh before it */
 const NEAR = 0.07
 const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
@@ -67,7 +69,9 @@ export class Director {
   private readonly portal: THREE.WebGLRenderTarget
   /** The circuit board as the glass of the display shows it, pixel for pixel */
   private readonly inside: THREE.WebGLRenderTarget
-  private wordsTaken = false
+  private readonly sweep = new SweepPass(MINUTE_HAND)
+  /** Which way the words hang in front of the board, if they do */
+  private wordsFor: 'entry' | 'exit' | null = null
   private readonly drawing = new THREE.Vector2()
   /** When the opening in the room plays (ms), up to the lamps; it has the processor to itself */
   private readonly opening = { from: Infinity, to: Infinity }
@@ -225,7 +229,7 @@ export class Director {
     this.portal.setSize(Math.round(this.drawing.x * k), Math.round(this.drawing.y * k))
     this.inside.setSize(this.drawing.x, this.drawing.y)
     this.circuit.resize(this.drawing.x, this.drawing.y)
-    this.wordsTaken = false
+    this.wordsFor = null
   }
 
   startIntro() {
@@ -253,12 +257,9 @@ export class Director {
     if (outside) kompleks.update((vh / TOTAL_VH - start.start) / (start.end - start.start), elapsed, dt, pointerX, pointerY, isPortrait)
 
     const inside = clear > 0 && circuit.ready
+    room.screen.finish(false)
     if (inside) {
-      if (!this.wordsTaken) {
-        // Also after a jump down the page the command has been typed and answered by now
-        room.screen.update(0, 1)
-        circuit.takeWords(room.screen.texture, room.screen.words(), room.window)
-      }
+      this.hangWords('entry', room.window)
       circuit.update(
         elapsed,
         smooth(0.4, 0.8, clear),
@@ -267,7 +268,7 @@ export class Director {
         smooth(0.08, 0.7, flight),
       )
     }
-    this.wordsTaken = inside
+    if (!inside) this.wordsFor = null
 
     if (flight <= 0) {
       room.update(vh, elapsed, dt, pointerX, pointerY, isPortrait, inside ? this.inside.texture : null, this.drawing)
@@ -312,6 +313,58 @@ export class Director {
     )
   }
 
+  /** Hands the words on the display over to the ones that fly, once each way */
+  private hangWords(way: 'entry' | 'exit', window: Window3D) {
+    if (this.wordsFor === way) return
+    this.wordsFor = way
+    const { screen } = this.room
+    screen.finish(way === 'exit')
+    // Also after a jump along the page the command has been typed and answered by now
+    screen.update(0, 1)
+    this.circuit.takeWords(screen.texture, screen.words(), window)
+  }
+
+  /** The dial of the clock and, behind its minute hand, the battery on the circuit board */
+  private changeClock(vh: number, scale: number) {
+    const { circuit, jamGadang, renderer } = this
+    circuit.lookDown(jamGadang.camera, jamGadang.dial)
+    circuit.update(this.elapsed, 0, 1, 1, 0.5)
+    circuit.draw(renderer, this.inside)
+    this.sweep.draw(renderer, this.inside.texture, this.drawing, scale * (this.drawing.y / window.innerHeight), jamGadang.minuteAngle, through(EXIT.sweep, vh))
+  }
+
+  /** Up from the battery, backwards over the board and through the glass, and back to the desk */
+  private leave(vh: number, dt: number, isPortrait: boolean) {
+    const { room, circuit, renderer, elapsed, pointerX, pointerY } = this
+    const inside = circuit.ready && vh < EXIT.close[1]
+    if (inside) {
+      this.hangWords('exit', room.wayBack(isPortrait))
+      circuit.update(
+        elapsed,
+        smooth(0.4, 0.8, 1 - through(EXIT.close, vh)),
+        1 - smooth(0, 1, through(EXIT.gather, vh)),
+        1 - through(EXIT.words, vh),
+        0.5 * (1 - through(EXIT.flight, vh)),
+      )
+    } else {
+      this.wordsFor = null
+      room.screen.finish(true)
+    }
+
+    if (inside && vh < EXIT.flight[1]) {
+      circuit.back(through(EXIT.flight, vh), room.wayBack(isPortrait), pointerX, pointerY, isPortrait)
+      circuit.draw(renderer, null)
+      return
+    }
+    room.updateEnding(Math.max(vh, EXIT.desk[0]), elapsed, dt, pointerX, pointerY, isPortrait, inside ? this.inside.texture : null, this.drawing)
+    if (inside) {
+      circuit.lookThrough(room.wayBack(isPortrait), room.camera)
+      circuit.draw(renderer, this.inside)
+    }
+    renderer.toneMappingExposure = EXPOSURE.morning
+    renderer.render(room.scene, room.camera)
+  }
+
   /** Draws a world into the texture behind the display glass */
   private renderPortal(world: BakedWorld) {
     this.renderer.setRenderTarget(this.portal)
@@ -343,7 +396,6 @@ export class Director {
     const fallsRange = segmentRange('worldRoblox')
     const caveRange = segmentRange('bridge')
     const jamRange = segmentRange('boyolali')
-    const roomEndStart = segmentRange('roomAbout').start
 
     const loop = (now: number) => {
       if (this.disposed) return
@@ -370,8 +422,9 @@ export class Director {
     /** Draws the place the visitor is in */
     const show = (p: number, dt: number, isPortrait: boolean) => {
       // 1. The room at night, the way into the computer and out of it (`hero`, `portalIn`, first metres of `worldWeb`)
-      if (p * TOTAL_VH < ENTRY.arrival[1]) {
-        this.enter(p * TOTAL_VH, dt, isPortrait)
+      const vh = p * TOTAL_VH
+      if (vh < ENTRY.arrival[1]) {
+        this.enter(vh, dt, isPortrait)
         return
       }
 
@@ -418,25 +471,20 @@ export class Director {
       }
 
       // 5. Jam Gadang, Bukittinggi
-      if (p >= jamRange.start && p < jamRange.end) {
-        const t = (p - jamRange.start) / Math.max(1e-5, jamRange.end - jamRange.start)
+      if (p >= jamRange.start && vh < EXIT.sweep[1]) {
+        const t = Math.min(1, (p - jamRange.start) / Math.max(1e-5, jamRange.end - jamRange.start))
+        const turn = this.circuit.ready ? through(EXIT.sweep, vh) : 0
         this.jamGadang.update(t, this.elapsed, dt, this.pointerX, this.pointerY, isPortrait)
+        const scale = this.jamGadang.approach(through(EXIT.approach, vh), turn, this.elapsed)
         // Eyes used to the cave need a moment outside
-        this.draw(this.jamGadang, 1 + 0.9 * Math.pow(Math.max(0, 1 - t / 0.09), 2))
+        this.draw(this.jamGadang, 1 + 0.9 * Math.pow(Math.max(0, 1 - t / 0.076), 2))
+        if (turn > 0) this.changeClock(vh, scale)
         return
       }
 
-      // 6. Ending Sunlit Morning Room (`roomAbout` + `contact`); the camera leaves through the monitor again
-      if (p >= roomEndStart) {
-        const endT = (p - roomEndStart) / Math.max(1e-5, 1 - roomEndStart)
-        const open = this.room.updateEnding(endT, this.elapsed, dt, this.pointerX, this.pointerY, isPortrait, this.drawing)
-        if (open > 0) {
-          this.jamGadang.update(1, this.elapsed, dt, this.pointerX, this.pointerY, isPortrait)
-          this.renderPortal(this.jamGadang)
-          this.room.setWorld(this.portal.texture, '#dfeaff', 'Jam Gadang, Bukittinggi · 18.15 WIB')
-        }
-        this.renderer.toneMappingExposure = EXPOSURE.morning
-        this.renderer.render(this.room.scene, this.room.camera)
+      // 6. Out of the computer and along the photo wall (`roomAbout` + `contact`)
+      if (vh >= EXIT.sweep[1]) {
+        this.leave(vh, dt, isPortrait)
         return
       }
 
@@ -454,6 +502,7 @@ export class Director {
     this.inside.dispose()
     this.circuit.dispose()
     this.arch.dispose()
+    this.sweep.dispose()
     cancelAnimationFrame(this.rafId)
     window.removeEventListener('resize', this.onResize)
     window.removeEventListener('pointermove', this.onPointerMove)

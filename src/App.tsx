@@ -153,9 +153,9 @@ export default function App() {
                 : id === 'bridge'
                   ? 0.12
                   : id === 'boyolali'
-                    ? 0.25
+                    ? 0.21
                     : id === 'roomAbout'
-                      ? 0.58
+                      ? 0.67
                       : 0.92
     const p = progressOf(id, localTarget)
     const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight)

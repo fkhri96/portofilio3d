@@ -1,9 +1,11 @@
 import * as THREE from 'three'
 import { createCanvasTexture } from '../islands/kit'
 import { ENTRY } from '../film/entry'
+import { EXIT } from '../film/exit'
 import { AIR_GLSL, PHOTO_TONE, setHour, withAir } from '../world/Hour'
 import { keepLens, lens, LENS_GLSL, SCREEN_VERTEX, ScreenPass, withLens } from '../world/Lens'
 import { gltfLoader } from '../world/PhotoAssets'
+import { BATTERY, createStamp } from './circuit/battery'
 import { air, ARCH, boardLight, boardUniforms, createBoard, createStudio, createTraces, createVias, INSIDE, type BoardData } from './circuit/board'
 import { CodeWords, type PrintedWord } from './circuit/CodeWords'
 
@@ -46,23 +48,42 @@ const PATH: Key[] = [
   [1, [22.6, -112, 2.3], [19.2, -82, 6.6], 44, 0],
 ]
 
+/** The way back, `[share, position, tilt and heading in degrees, field of view]`. How high it begins depends on the screen, see `back`. */
+type BackKey = [number, [number, number, number], [number, number], number]
+const WAY_BACK: BackKey[] = [
+  [0, [BATTERY.x, -BATTERY.z, 80], [-90, 0], 46],
+  [0.17, [-46, -186, 89], [-84, 0], 47],
+  [0.345, [-39, -232, 93], [-62, 2], 50],
+  [0.505, [-15, -300, 85], [-42, 3], 50],
+  [0.68, [21, -376, 71], [-26, 2], 46],
+  [0.85, [46.5, -437, 61], [-16.5, 1], 39],
+  [1, [60, -477.6, 54.7], [-13, 0], 34],
+]
+
+/** The battery as a dial: x east, y north, z up. A metre on the dial of Jam Gadang is 30 m here. */
+const BATTERY_FRAME = new THREE.Matrix4()
+  .makeBasis(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 1, 0))
+  .setPosition(BATTERY.x, BATTERY.top, BATTERY.z)
+const DIAL_SCALE = 30
+const BATTERY_FOCUS = 75
+
 const ease = (a: number, b: number, v: number) => THREE.MathUtils.smoothstep(v, a, b)
 
 /**
  * Smooth curve through all keys that keeps its pace where they are unevenly spaced.
  * `first` and `last` are the speeds at both ends, where other cameras take over.
  */
-function along(pick: (k: Key) => number, f: number, first?: number, last?: number): number {
+function along<K extends [number, ...unknown[]]>(path: readonly K[], pick: (k: K) => number, f: number, first?: number, last?: number): number {
   let i = 0
-  while (i < PATH.length - 2 && f > PATH[i + 1][0]) i++
+  while (i < path.length - 2 && f > path[i + 1][0]) i++
   const slope = (k: number) => {
     if (k === 0 && first !== undefined) return first
-    if (k === PATH.length - 1 && last !== undefined) return last
-    const a = PATH[Math.max(0, k - 1)]
-    const b = PATH[Math.min(PATH.length - 1, k + 1)]
+    if (k === path.length - 1 && last !== undefined) return last
+    const a = path[Math.max(0, k - 1)]
+    const b = path[Math.min(path.length - 1, k + 1)]
     return (pick(b) - pick(a)) / (b[0] - a[0])
   }
-  const [a, b] = [PATH[i], PATH[i + 1]]
+  const [a, b] = [path[i], path[i + 1]]
   const w = b[0] - a[0]
   const x = THREE.MathUtils.clamp((f - a[0]) / w, 0, 1)
   const x2 = x * x
@@ -191,7 +212,7 @@ export class CircuitScene {
       part.traverse((o) => {
         if (o instanceof THREE.Mesh) o.material = withLens(withAir(o.material as THREE.MeshStandardMaterial))
       })
-    this.scene.add(gltf.scene, board, traces, vias, this.halos(data.lampu), ...this.wayOut())
+    this.scene.add(gltf.scene, board, traces, vias, createStamp(), this.halos(data.lampu), ...this.wayOut())
 
     const pmrem = new THREE.PMREMGenerator(renderer)
     this.scene.environment = pmrem.fromScene(createStudio(), 0, 1, 2000, { size: 256, position: new THREE.Vector3(32, 12, 290) }).texture
@@ -266,21 +287,34 @@ export class CircuitScene {
   /** Sees the board through a display of the room: same angles, every length grown to the size of the board */
   lookThrough(window: Window3D, eye: THREE.PerspectiveCamera) {
     const k = REACH / window.cover
+    this.launch = window.speed * k
+    this.copyView(eye, window.frame, FRAME, k)
+    this.focus(210, 100)
+    this.warp.value = 0
+  }
+
+  /** Looks down on the battery exactly as `eye` looks at a dial */
+  lookDown(eye: THREE.PerspectiveCamera, dial: THREE.Matrix4) {
+    this.copyView(eye, dial, BATTERY_FRAME, DIAL_SCALE)
+    this.top = this.pose.pos.y
+    this.focus(BATTERY_FOCUS, 0)
+    this.warp.value = 0
+  }
+
+  /** Stands to `there` as `eye` stands to `here`, with every length `k` times as long */
+  private copyView(eye: THREE.PerspectiveCamera, here: THREE.Matrix4, there: THREE.Matrix4, k: number) {
     eye.updateMatrixWorld()
     const m = new THREE.Matrix4()
-      .copy(FRAME)
+      .copy(there)
       .multiply(new THREE.Matrix4().makeScale(k, k, k))
-      .multiply(window.frame.clone().invert())
+      .multiply(here.clone().invert())
       .multiply(eye.matrixWorld)
     const { pose } = this
-    this.launch = window.speed * k
     m.decompose(pose.pos, pose.turn, new THREE.Vector3())
     pose.fov = eye.fov
     if (eye.view?.enabled) pose.shift.set(eye.view.offsetX / eye.view.fullWidth, eye.view.offsetY / eye.view.fullHeight)
     else pose.shift.set(0, 0)
     this.applyPose()
-    this.focus(210, 100)
-    this.warp.value = 0
   }
 
   private readonly goal = { pos: new THREE.Vector3(), turn: new THREE.Quaternion(), look: new THREE.Vector3(), m: new THREE.Matrix4() }
@@ -295,16 +329,16 @@ export class CircuitScene {
     const length = ENTRY.flight[1] - ENTRY.flight[0]
     const [down, north] = [-OUT.y * this.launch * length, OUT.z * this.launch * length]
     const walk = 0.45 * length
-    goal.pos.set(along((k) => k[1][0], f, 0), along((k) => k[1][2], f, down), -along((k) => k[1][1], f, north, walk))
-    goal.look.set(along((k) => k[2][0], f, 0), along((k) => k[2][2], f, down), -along((k) => k[2][1], f, north, walk))
+    goal.pos.set(along(PATH, (k) => k[1][0], f, 0), along(PATH, (k) => k[1][2], f, down), -along(PATH, (k) => k[1][1], f, north, walk))
+    goal.look.set(along(PATH, (k) => k[2][0], f, 0), along(PATH, (k) => k[2][2], f, down), -along(PATH, (k) => k[2][1], f, north, walk))
     const free = ease(0, 0.2, f)
     goal.pos.x += pointerX * 1.3 * free
     goal.pos.y += pointerY * 0.7 * free
     goal.m.lookAt(goal.pos, goal.look, THREE.Object3D.DEFAULT_UP)
     goal.turn.setFromRotationMatrix(goal.m)
-    const bank = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), THREE.MathUtils.degToRad(along((k) => k[4], f)))
+    const bank = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), THREE.MathUtils.degToRad(along(PATH, (k) => k[4], f)))
     goal.turn.multiply(bank)
-    let fov = along((k) => k[3], f) + (isPortrait ? 15 * ease(0, 0.34, f) : 0)
+    let fov = along(PATH, (k) => k[3], f) + (isPortrait ? 15 * ease(0, 0.34, f) : 0)
     let shiftX = 0
     let shiftY = 0
 
@@ -335,6 +369,34 @@ export class CircuitScene {
     this.applyPose()
     this.focus(THREE.MathUtils.lerp(110, 52, ease(0.05, 0.35, f)), 125 * (1 - ease(0.7, 0.93, f)))
     this.warp.value = Math.sin(Math.PI * THREE.MathUtils.clamp(f / 0.16, 0, 1))
+  }
+
+  /** Height above the board at which the way back begins, as `lookDown` left it */
+  private top = 80
+
+  /**
+   * Rises from the battery and flies backwards over the board, until it looks through the glass from behind.
+   * @param f 0..1 through the flight
+   * @param speed at which the camera of the room goes on from the glass, metres per EXIT unit
+   */
+  back(f: number, window: Window3D, pointerX: number, pointerY: number, isPortrait: boolean) {
+    const { pose } = this
+    const speed = window.speed * (REACH / window.cover) * (EXIT.flight[1] - EXIT.flight[0])
+    const free = ease(0.05, 0.25, f) * (1 - ease(0.8, 1, f))
+    const height = along(WAY_BACK, (k) => k[1][2], f, 0, OUT.y * speed) + (this.top - WAY_BACK[0][1][2]) * (1 - ease(0, 0.6, f))
+    pose.pos.set(
+      along(WAY_BACK, (k) => k[1][0], f, 0, 0) + pointerX * 2.4 * free,
+      height + pointerY * 1.4 * free,
+      -along(WAY_BACK, (k) => k[1][1], f, 0, -OUT.z * speed),
+    )
+    const tilt = along(WAY_BACK, (k) => k[2][0], f, 0, 0)
+    const heading = along(WAY_BACK, (k) => k[2][1], f, 0, 0)
+    pose.turn.setFromEuler(new THREE.Euler(THREE.MathUtils.degToRad(tilt), THREE.MathUtils.degToRad(-heading), 0, 'YXZ'))
+    pose.fov = along(WAY_BACK, (k) => k[3], f, 0, 0) + (isPortrait ? 14 * (1 - ease(0.3, 0.96, f)) : 0)
+    pose.shift.set(0, 0)
+    this.applyPose()
+    this.focus(THREE.MathUtils.lerp(BATTERY_FOCUS, 210, ease(0.1, 1, f)), 100 * ease(0.12, 0.7, f))
+    this.warp.value = Math.sin(Math.PI * THREE.MathUtils.clamp((f - 0.84) / 0.16, 0, 1))
   }
 
   private applyPose() {

@@ -145,7 +145,7 @@ export abstract class BakedWorld {
   constructor(
     protected readonly files: WorldFiles,
     protected readonly renderer: THREE.WebGLRenderer,
-    private readonly isMobile: boolean,
+    protected readonly isMobile: boolean,
   ) {
     const { shots } = files
     this.camera = new THREE.PerspectiveCamera(shots[0].fov, window.innerWidth / window.innerHeight, 0.5, 4200)
@@ -255,8 +255,13 @@ export abstract class BakedWorld {
     cam.view = other.view && { ...other.view }
     cam.updateProjectionMatrix()
     cam.updateMatrixWorld()
-    this.sky.mesh.position.copy(cam.position)
-    this.forest?.update(cam, elapsed)
+    this.follow(elapsed)
+  }
+
+  /** Sky and plants go by where the camera is; for whoever moves it after `update` */
+  protected follow(elapsed: number) {
+    this.sky.mesh.position.copy(this.camera.position)
+    this.forest?.update(this.camera, elapsed)
   }
 
   /** Called with the camera in place, right before the picture is drawn */

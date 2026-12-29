@@ -22,8 +22,8 @@ export const SEGMENTS: readonly { id: SegmentId; label: string; vh: number; nav?
   { id: 'kelok9', label: 'Kelok 9', vh: 250, nav: true },
   { id: 'worldRoblox', label: 'Air Terjun', vh: 260, nav: true },
   { id: 'bridge', label: 'Skill Gunung', vh: 340, nav: true },
-  { id: 'boyolali', label: 'Jam Gadang', vh: 210, nav: true },
-  { id: 'roomAbout', label: 'Tentang', vh: 240, nav: true },
+  { id: 'boyolali', label: 'Jam Gadang', vh: 250, nav: true },
+  { id: 'roomAbout', label: 'Tentang', vh: 309, nav: true },
   { id: 'contact', label: 'Kontak', vh: 140, nav: true },
 ]
 
