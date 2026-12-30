@@ -12,6 +12,8 @@ const DIAL_Z = 1.745
 const DIAL = { hands: 1, radius: 0.915, frame: new THREE.Matrix4() }
 DIAL.frame.makeBasis(new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0)).setPosition(DIAL_Z, DIAL_Y, 0)
 
+export const MINUTE_HAND = { length: 0.67, width: 0.038 }
+
 /** Share of the segment in which the camera goes round the tower; then it makes for the dial */
 const ROUND = 1 - (EXIT.approach[1] - EXIT.approach[0] - 10) / ((segmentRange('boyolali').end - segmentRange('boyolali').start) * TOTAL_VH)
 
@@ -195,7 +197,7 @@ export class JamGadangScene extends BakedWorld {
   protected onDressed() {
     const material = new THREE.MeshStandardMaterial({ color: '#0d0f12', roughness: 0.4, metalness: 0.4 })
     const hourGeo = createClockHandGeo(0.42, 0.055, 0.1)
-    const minuteGeo = createClockHandGeo(0.67, 0.038, 0.16)
+    const minuteGeo = createClockHandGeo(MINUTE_HAND.length, MINUTE_HAND.width, 0.16)
     for (let i = 0; i < 4; i++) {
       const face = new THREE.Group()
       face.rotation.y = (i * Math.PI) / 2
@@ -232,6 +234,12 @@ export class JamGadangScene extends BakedWorld {
     return DIAL.frame
   }
 
+  /** Where the minute hand stands by the time of day, clockwise from the top */
+  get minuteAngle(): number {
+    const now = new Date()
+    return ((now.getMinutes() + now.getSeconds() / 60) / 60) * Math.PI * 2
+  }
+
   private readonly to = { pos: new THREE.Vector3(), dir: new THREE.Vector3(), look: new THREE.Vector3(), centre: new THREE.Vector3() }
 
   /**
@@ -239,8 +247,9 @@ export class JamGadangScene extends BakedWorld {
    * width of an upright one). Call after `update`.
    * @param near 0..1 from the last view over the town to the dial
    * @param turn 0..1 one turn of the minute hand, during which the camera only drifts a little closer
+   * @returns pixels of the window per metre on the dial
    */
-  approach(near: number, turn: number, elapsed: number) {
+  approach(near: number, turn: number, elapsed: number): number {
     if (turn !== this.turned) {
       this.turned = turn
       this.pointHands()
@@ -248,7 +257,7 @@ export class JamGadangScene extends BakedWorld {
     const { camera: cam, to } = this
     const w = window.innerWidth
     const h = window.innerHeight
-    if (near <= 0) return
+    if (near <= 0) return 0
     const half = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2)
     const last = Math.max(DIAL.radius / (0.88 * half), DIAL.radius / (0.92 * half * (w / Math.max(1, h)))) / (1 + 0.07 * THREE.MathUtils.smoothstep(turn, 0, 1))
     to.centre.setFromMatrixPosition(DIAL.frame)
@@ -270,5 +279,6 @@ export class JamGadangScene extends BakedWorld {
     cam.updateProjectionMatrix()
     cam.updateMatrixWorld()
     this.follow(elapsed)
+    return h / 2 / (half * away)
   }
 }

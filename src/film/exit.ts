@@ -11,8 +11,8 @@ const after = (a: number, b: number) => [START + a, START + b] as const
 export const EXIT = {
   /** From the last view over Bukittinggi up to a dial of Jam Gadang */
   approach: after(-50, 0),
-  /** The dial goes out of focus while its minute hand turns once; what comes back into focus is the battery on the mainboard */
-  change: after(1, 27),
+  /** The minute hand turns once and leaves the battery of the mainboard where the dial was */
+  sweep: after(1, 27),
   /** Up from the battery and backwards over the board to the glass */
   flight: after(27, 88),
   /** The focus comes back to the display: the board dissolves and the code gets sharp */

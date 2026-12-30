@@ -56,17 +56,16 @@ export class SoftFocus {
   /**
    * @param paint draws the place onto the canvas
    * @param radius of the blur in pixels of the canvas; 0 leaves the place sharp
-   * @param least the smallest picture, as a share of the canvas; thin lines need a small one, or they show as ripples
    */
-  draw(renderer: THREE.WebGLRenderer, paint: () => void, radius: number, least = LEAST) {
+  draw(renderer: THREE.WebGLRenderer, paint: () => void, radius: number) {
     if (radius < 0.6) return paint()
     const { size, uniforms } = this
     renderer.getDrawingBufferSize(size)
-    const k = clamp(REACH / radius, least, 1)
+    const k = clamp(REACH / radius, LEAST, 1)
     const w = Math.ceil(size.x * k)
     const h = Math.ceil(size.y * k)
-    const taken = k === least ? this.small : this.large
-    const [across, up] = k === least ? [w, h] : [size.x, size.y]
+    const taken = k === LEAST ? this.small : this.large
+    const [across, up] = k === LEAST ? [w, h] : [size.x, size.y]
     if (taken.image.width !== across || taken.image.height !== up) {
       taken.dispose()
       taken.image.width = across

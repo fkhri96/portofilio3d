@@ -14,7 +14,7 @@ import { CaveTunnelScene } from '../scenes/CaveTunnelScene'
 import { CircuitScene } from '../scenes/CircuitScene'
 import { WALL } from '../scenes/circuit/data'
 import { SimpangSiagaScene } from '../scenes/SimpangSiagaScene'
-import { JamGadangScene } from '../scenes/JamGadangScene'
+import { JamGadangScene, MINUTE_HAND } from '../scenes/JamGadangScene'
 import { RoomScene } from '../scenes/RoomScene'
 import { POWER_ON_SECONDS } from '../scenes/room/powerOn'
 import { RouteMapScene } from '../scenes/RouteMapScene'
@@ -22,8 +22,8 @@ import { Kelok9Scene } from '../scenes/Kelok9Scene'
 import type { BakedWorld, WorldLoading } from '../scenes/BakedWorld'
 import { CloudPass } from '../world/CloudPass'
 import { PHOTO_TONE } from '../world/Hour'
-import { LayPass } from '../world/LayPass'
 import { SoftFocus } from '../world/SoftFocus'
+import { SweepPass } from '../world/SweepPass'
 
 /** Tone-mapping exposure per scene */
 const EXPOSURE = { night: 1.18, morning: 1.16 }
@@ -48,7 +48,7 @@ export class Director {
   readonly jamGadang: JamGadangScene
   private readonly clouds = new CloudPass()
   private readonly softly = new SoftFocus()
-  private readonly lay = new LayPass()
+  private readonly sweep = new SweepPass(MINUTE_HAND)
 
   private readonly getProgress: () => number
   private rafId = 0
@@ -323,30 +323,14 @@ export class Director {
     })
   }
 
-  /**
-   * The dial of the clock goes out of focus while its minute hand turns; what comes back into focus in its place is the
-   * battery that keeps the clock of the computer going.
-   */
-  private changeClock(vh: number, dazzled: number) {
+  /** The dial of the clock and, behind its minute hand, the battery that keeps the clock of the computer going */
+  private changeClock(vh: number, scale: number) {
     const { circuit, jamGadang, renderer } = this
-    const turn = through(EXIT.change, vh)
-    const share = smooth(0.4, 0.6, turn)
-    if (share > 0) {
-      circuit.light(this.elapsed, 'evening')
-      circuit.outside.show(null, 0, this.drawing, 1)
-      circuit.lookDown(jamGadang.camera, jamGadang.dial)
-      circuit.draw(renderer, this.inside)
-    }
-    const blur = 0.045 * smooth(0.06, 0.48, turn) * (1 - smooth(0.52, 0.96, turn))
-    this.softly.draw(
-      renderer,
-      () => {
-        if (share < 1) this.draw(jamGadang, dazzled)
-        if (share > 0) this.lay.draw(renderer, this.inside.texture, share)
-      },
-      blur * this.drawing.y,
-      0.1,
-    )
+    circuit.light(this.elapsed, 'evening')
+    circuit.outside.show(null, 0, this.drawing, 1)
+    circuit.lookDown(jamGadang.camera, jamGadang.dial)
+    circuit.draw(renderer, this.inside)
+    this.sweep.draw(renderer, this.inside.texture, this.drawing, scale * (this.drawing.y / window.innerHeight), jamGadang.minuteAngle, through(EXIT.sweep, vh))
   }
 
   /** Up from the battery, backwards over the board and through the glass, and back to the desk */
@@ -514,21 +498,20 @@ export class Director {
       }
 
       // 5. Jam Gadang, Bukittinggi
-      if (p >= jamRange.start && vh < EXIT.change[1]) {
+      if (p >= jamRange.start && vh < EXIT.sweep[1]) {
         const t = Math.min(1, (p - jamRange.start) / Math.max(1e-5, jamRange.end - jamRange.start))
-        const turn = this.circuit.ready ? through(EXIT.change, vh) : 0
+        const turn = this.circuit.ready ? through(EXIT.sweep, vh) : 0
         this.jamGadang.update(t, this.elapsed, dt, this.pointerX, this.pointerY, isPortrait)
-        this.jamGadang.approach(through(EXIT.approach, vh), turn, this.elapsed)
+        const scale = this.jamGadang.approach(through(EXIT.approach, vh), turn, this.elapsed)
         // Eyes used to the cave need a moment outside
-        const dazzled = 1 + 0.9 * Math.pow(Math.max(0, 1 - t / 0.076), 2)
-        if (turn > 0) this.changeClock(vh, dazzled)
-        else this.draw(this.jamGadang, dazzled)
+        this.draw(this.jamGadang, 1 + 0.9 * Math.pow(Math.max(0, 1 - t / 0.076), 2))
+        if (turn > 0) this.changeClock(vh, scale)
         this.view = { place: 'jamGadang', camera: this.jamGadang.camera }
         return
       }
 
       // 6. Out of the computer and along the photo wall (`roomAbout` + `contact`)
-      if (vh >= EXIT.change[1]) {
+      if (vh >= EXIT.sweep[1]) {
         this.leave(vh, dt, isPortrait)
         this.view = { place: 'room', camera: this.room.camera }
         return
@@ -548,7 +531,7 @@ export class Director {
     this.portal.dispose()
     this.inside.dispose()
     this.circuit.dispose()
-    this.lay.dispose()
+    this.sweep.dispose()
     cancelAnimationFrame(this.rafId)
     window.removeEventListener('resize', this.onResize)
     window.removeEventListener('pointermove', this.onPointerMove)
