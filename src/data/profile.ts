@@ -39,12 +39,10 @@ export type ProjectPlace = 'worldWeb' | 'worldAi' | 'kelok9' | 'worldRoblox'
 
 export interface SkillGate {
   id: string
-  number: string
   title: string
   subtitle: string
   accent: string
   items: string[]
-  routeLog: { method: 'GET' | 'POST'; path: string; via: string; code: number; ms: number }
 }
 
 export interface EducationItem {
@@ -324,48 +322,38 @@ export const PROFILE = {
   skillGates: [
     {
       id: 'backend',
-      number: '01',
       title: 'Back-End & API',
       subtitle: 'Fondasi server, routing, auth & otomasi',
       accent: '#f97316',
       items: ['PHP', 'Laravel 10/12', 'REST API', 'CodeIgniter', 'Node.js', 'Auth & OTP'],
-      routeLog: { method: 'GET', path: '/api/presensi', via: 'Laravel → Sanctum', code: 200, ms: 34 },
     },
     {
       id: 'database',
-      number: '02',
       title: 'Database & Data',
       subtitle: 'Relasi tabel rapi untuk aplikasi yang bertumbuh',
       accent: '#38bdf8',
       items: ['MySQL', 'Eloquent ORM', 'Supabase', 'Migration & Seeder', 'DataStore Luau'],
-      routeLog: { method: 'GET', path: '/api/catatan', via: 'Eloquent → MySQL', code: 200, ms: 26 },
     },
     {
       id: 'integrations',
-      number: '03',
       title: 'Integrasi & AI',
       subtitle: 'Menghubungkan sistem ke pembayaran, AI, dan bot',
       accent: '#a78bfa',
       items: ['Midtrans Payment', 'Gemini API', 'OpenAI API', 'WhatsApp Bot (Baileys)', 'OpenCV & MediaPipe'],
-      routeLog: { method: 'POST', path: '/api/topup', via: 'Laravel → Midtrans', code: 201, ms: 82 },
     },
     {
       id: 'frontend',
-      number: '04',
       title: 'Frontend & UI',
       subtitle: 'Antarmuka responsif dan interaktif di browser',
       accent: '#22d3ee',
       items: ['React', 'Next.js', 'TypeScript', 'JavaScript', 'Tailwind CSS', 'Bootstrap 5', 'HTML5 & CSS/SCSS'],
-      routeLog: { method: 'POST', path: '/api/summary', via: 'Next.js → Gemini', code: 200, ms: 410 },
     },
     {
       id: 'game',
-      number: '05',
       title: 'Game & Tools',
       subtitle: 'Merancang map 3D, skrip game, dan workflow deploy',
       accent: '#4ade80',
       items: ['Roblox Studio', 'Lua (Luau)', 'Rojo', 'Git & GitHub', 'Vercel & Netlify', 'Figma', 'Python & C++'],
-      routeLog: { method: 'POST', path: '/api/auth/otp', via: 'Queue → WA Bot', code: 202, ms: 19 },
     },
   ] as SkillGate[],
 
@@ -503,6 +491,12 @@ export function projectAt(place: ProjectPlace): Project {
   const found = PROFILE.projects.find((p) => p.place === place)
   if (!found) throw new Error(`Missing project for ${place}`)
   return found
+}
+
+/** The projects made with something from a group of skills, as their own lists of tools tell it: Laravel is Laravel 10/12 */
+export function projectsWith({ items }: SkillGate): Project[] {
+  const has = (tool: string) => items.some((item) => item.includes(tool.replace(/ \d+$/, '')))
+  return PROFILE.projects.filter((p) => p.tech.some(has))
 }
 
 export const certificateImage = (sheet: CertificateSheet) => `/assets/certificates/${sheet.file}`

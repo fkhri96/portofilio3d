@@ -36,7 +36,6 @@ export interface TourPlan {
 
 /** Which building is being explained, and where in it */
 let current: { place: TourPlace; stop: number } | null = null
-let turned = false
 const listeners = new Set<() => void>()
 const tell = () => listeners.forEach((l) => l())
 
@@ -46,10 +45,6 @@ const hand = { side: 0, lift: 0, zoom: 1, held: false, throwing: false, runSide:
 export const tour = {
   get current() {
     return current
-  },
-  /** Whether the visitor has found out that a building can be turned */
-  get turned() {
-    return turned
   },
   open(place: TourPlace, stop: number) {
     current = { place, stop }
@@ -74,7 +69,6 @@ export const tour = {
   },
   /** @param dx pixels since the last call, `dt` seconds ago */
   drag(dx: number, dy: number, dt: number) {
-    turned = true
     const perPixel = (Math.PI * 1.5) / Math.max(700, window.innerWidth)
     hand.side -= dx * perPixel
     hand.lift += dy * perPixel * 0.8

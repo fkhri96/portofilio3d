@@ -649,78 +649,6 @@ html {
   opacity: 1;
 }
 
-/* ---------- Minimal Bottom Cave HUD (keeps huge 3D Skill boards unobstructed) ---------- */
-.cave-hud {
-  position: fixed;
-  left: clamp(16px, 3.6vw, 48px);
-  bottom: 22px;
-  width: min(460px, calc(100vw - 32px));
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transform: translateY(18px);
-  transition: opacity 0.45s var(--ease), transform 0.6s var(--ease), visibility 0s 0.45s;
-}
-
-.cave-hud.is-on {
-  opacity: 1;
-  visibility: visible;
-  pointer-events: auto;
-  transform: translateY(0);
-  transition: opacity 0.45s var(--ease), transform 0.6s var(--ease), visibility 0s;
-}
-
-.cave-hud__pill {
-  padding: 14px 16px;
-  border-radius: 18px;
-  background: rgba(6, 11, 22, 0.72);
-  border: 1px solid rgba(148, 197, 255, 0.22);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  box-shadow: 0 22px 50px -20px rgba(0, 0, 0, 0.75);
-}
-
-.cave-hud__top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 8px;
-}
-
-.cave-hud__row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-/* The button sits beside the title, so the box stays low under the framed certificate */
-.cave-hud__row--action {
-  flex-wrap: nowrap;
-}
-
-.cave-hud__row--action .btn {
-  flex: none;
-  padding-inline: 14px;
-}
-
-.cave-hud__title {
-  font-family: var(--font-serif);
-  font-style: italic;
-  font-weight: 400;
-  font-size: 1.55rem;
-  line-height: 1.12;
-  text-wrap: balance;
-  color: #f8fafc;
-}
-
-.route-log--compact {
-  padding: 6px 10px;
-  font-size: 0.68rem;
-}
-
 .card {
   padding: 26px 26px 24px;
   border-radius: 24px;
@@ -766,8 +694,7 @@ html {
   box-shadow: 0 0 10px rgba(74, 222, 128, 0.9);
 }
 
-.badge,
-.mono-badge {
+.badge {
   padding: 4px 10px;
   border-radius: 999px;
   border: 1px solid var(--border-hi);
@@ -1084,6 +1011,153 @@ html {
 
 .clear-story .btn-row {
   margin-top: 20px;
+}
+
+/* ---------- Copy at the foot of the picture: the slabs of the cave, the wall of the room ---------- */
+.foot-shade {
+  position: fixed;
+  inset: auto 0 0;
+  height: 300px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.6s var(--ease);
+  background: linear-gradient(0deg, rgba(5, 9, 22, 0.92) 0, rgba(5, 9, 22, 0.76) 130px, rgba(5, 9, 22, 0) 100%);
+  mask-image: linear-gradient(90deg, #000 0, #000 max(640px, 46%), transparent max(1040px, 80%));
+}
+
+.foot-shade.is-on {
+  opacity: 1;
+}
+
+.foot {
+  position: fixed;
+  left: clamp(20px, 4.2vw, 64px);
+  bottom: 30px;
+  width: min(880px, calc(100vw - 40px));
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  text-shadow: 0 1px 12px rgba(4, 8, 18, 0.7);
+  transform: translateY(18px);
+  transition: opacity 0.45s var(--ease), transform 0.6s var(--ease), visibility 0s 0.45s;
+}
+
+.foot.is-on {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition: opacity 0.45s var(--ease), transform 0.6s var(--ease), visibility 0s;
+}
+
+.foot .clear-eyebrow {
+  margin-bottom: 4px;
+  font-size: 0.95rem;
+}
+
+.foot h2 {
+  font-size: clamp(1.35rem, 2.05vw, 2.1rem);
+  font-weight: 800;
+  line-height: 1.16;
+  letter-spacing: -0.03em;
+  color: #ffffff;
+  text-wrap: balance;
+}
+
+.foot__words > p:not(.clear-eyebrow) {
+  margin-top: 7px;
+  font-size: 0.96rem;
+  line-height: 1.6;
+  color: #d3dcec;
+}
+
+.foot__words > * {
+  animation: write-on 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.foot__words > :nth-child(2) {
+  animation-delay: 0.07s;
+}
+
+.foot__words > :nth-child(n + 3) {
+  animation-delay: 0.15s;
+}
+
+/* A name in the sentence, with room round it for a finger */
+.foot__words > p button {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 600;
+  color: #ffffff;
+  pointer-events: auto;
+  text-decoration: underline rgba(141, 184, 255, 0.55);
+  text-underline-offset: 4px;
+  transition: color 0.2s, text-decoration-color 0.2s;
+}
+
+.foot__words > p button::after {
+  content: '';
+  position: absolute;
+  inset: -10px -3px;
+}
+
+.foot__words > p button:hover {
+  color: var(--accent-ink);
+  text-decoration-color: var(--accent-ink);
+}
+
+.foot__words > p button:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 3px;
+  border-radius: 3px;
+}
+
+.foot .btn {
+  margin-top: 12px;
+  pointer-events: auto;
+}
+
+.foot .stage-bars {
+  max-width: 460px;
+  margin: 14px 0 0;
+}
+
+@media (max-width: 820px), (orientation: portrait) {
+  .foot-shade {
+    height: 340px;
+    mask-image: none;
+  }
+  .foot {
+    left: 18px;
+    right: 18px;
+    bottom: calc(18px + env(safe-area-inset-bottom));
+    width: auto;
+  }
+  .foot__words > p:not(.clear-eyebrow) {
+    font-size: 0.93rem;
+    line-height: 1.55;
+  }
+}
+
+/* A phone on its side: the slab needs the height */
+@media (max-height: 480px) and (orientation: landscape) {
+  .foot-shade {
+    height: 190px;
+    background: linear-gradient(0deg, rgba(5, 9, 22, 0.92) 0, rgba(5, 9, 22, 0.78) 84px, rgba(5, 9, 22, 0) 100%);
+  }
+  .foot {
+    bottom: 14px;
+  }
+  .foot .stage-bars {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .foot__words > * {
+    animation: none;
+  }
 }
 
 /* ---------- Certificates in About ---------- */
@@ -1475,7 +1549,7 @@ html {
 }
 
 .tour__stop > * {
-  animation: tour-write 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation: write-on 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
 .tour__stop > :nth-child(2) {
@@ -1487,7 +1561,7 @@ html {
 }
 
 /* Written from the left, like the copy of the opening */
-@keyframes tour-write {
+@keyframes write-on {
   from {
     clip-path: inset(-10% 100% -10% 0);
   }
@@ -1631,116 +1705,11 @@ html {
   border: 0;
   border-radius: 50%;
   background: none;
-  color: #ffffff;
-  transition: opacity 0.3s var(--ease), visibility 0s;
-}
-
-.spot[data-state='off'] {
-  opacity: 0;
-  visibility: hidden;
-  transition: opacity 0.3s var(--ease), visibility 0s 0.3s;
-}
-
-.spot span {
-  position: absolute;
-  top: 50%;
-  left: 40px;
-  display: grid;
-  gap: 1px;
-  padding: 8px 13px 9px;
-  border-radius: 8px;
-  background: rgba(6, 12, 28, 0.86);
-  text-align: left;
-  white-space: nowrap;
-  opacity: 0;
-  visibility: hidden;
-  transform: translate(-6px, -50%);
-  transition: opacity 0.2s, transform 0.25s var(--ease), visibility 0s 0.2s;
-}
-
-.spot[data-side='left'] span {
-  left: auto;
-  right: 40px;
-  transform: translate(6px, -50%);
-}
-
-.spot b {
-  font-size: 0.92rem;
-  font-weight: 700;
-}
-
-.spot small {
-  font-size: 0.78rem;
-  color: #c6d6f2;
-}
-
-.spot:focus-visible span,
-.spot[data-state='hot'] span {
-  opacity: 1;
-  visibility: visible;
-  transform: translate(0, -50%);
-  transition: opacity 0.2s, transform 0.25s var(--ease), visibility 0s;
 }
 
 .spot:focus-visible {
   outline: 2px solid var(--accent-ink);
   outline-offset: 2px;
-}
-
-.look-hint {
-  position: fixed;
-  left: 50%;
-  bottom: 26px;
-  z-index: 12;
-  transform: translate(-50%, 8px);
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transition: opacity 0.4s var(--ease), transform 0.4s var(--ease), visibility 0s 0.4s;
-}
-
-.look-hint.is-on {
-  opacity: 1;
-  visibility: visible;
-  transform: translate(-50%, 0);
-  transition: opacity 0.4s var(--ease), transform 0.4s var(--ease), visibility 0s;
-}
-
-.look-hint p,
-.look-hint button {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-height: 44px;
-  padding: 0 18px;
-  border: 1px solid rgba(168, 196, 240, 0.32);
-  border-radius: 10px;
-  background: rgba(6, 12, 28, 0.82);
-  font-size: 0.92rem;
-  font-weight: 600;
-  color: #f1f6ff;
-  white-space: nowrap;
-}
-
-.look-hint.is-on button {
-  pointer-events: auto;
-}
-
-.look-hint button:hover {
-  border-color: var(--accent-ink);
-  background: rgba(24, 52, 118, 0.9);
-}
-
-.look-hint button:focus-visible {
-  outline: 2px solid var(--accent-ink);
-  outline-offset: 3px;
-}
-
-@media (max-width: 820px), (orientation: portrait) {
-  .look-hint {
-    top: 92px;
-    bottom: auto;
-  }
 }
 
 .callouts {
@@ -1851,62 +1820,6 @@ html {
 .callout[data-side='left'] b {
   left: auto;
   right: calc(23px * var(--reach, 1));
-}
-
-/* ---------- Bridge Request Log ---------- */
-.route-log {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: rgba(2, 6, 23, 0.68);
-  border: 1px solid var(--border);
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  overflow-x: auto;
-}
-
-.route-log__method {
-  color: #4ade80;
-  font-weight: 700;
-}
-
-.route-log__method.is-post {
-  color: var(--accent-ink);
-}
-
-.route-log__path {
-  color: var(--text);
-}
-
-.route-log__via {
-  color: var(--dim);
-  flex: 1;
-  white-space: nowrap;
-}
-
-.route-log__code {
-  color: var(--sky);
-  font-weight: 700;
-}
-
-.route-log__ms {
-  color: var(--dim);
-}
-
-.gate-dots {
-  display: flex;
-  gap: 6px;
-  margin-top: 14px;
-}
-
-.gate-dots span {
-  height: 4px;
-  flex: 1;
-  border-radius: 99px;
-  background: rgba(255, 255, 255, 0.16);
-  transition: background 0.3s;
 }
 
 /* ---------- Boyolali, Timeline & Certs ---------- */
@@ -2613,9 +2526,6 @@ html {
   .clear-story .btn--repo {
     display: none;
   }
-  .cave-hud__row--action {
-    flex-wrap: wrap;
-  }
   .world-shade--list {
     display: block;
     background: linear-gradient(0deg, rgba(5, 9, 22, 0.5) 0, rgba(5, 9, 22, 0.68) 390px, rgba(5, 9, 22, 0) 530px);
@@ -2707,8 +2617,24 @@ html {
   width: min(520px, 46vw);
 }
 
-.contact-editorial {
+.contact-editorial,
+.cap--skills {
   text-shadow: 0 2px 18px rgba(4, 8, 18, 0.55);
+}
+
+/* Clear of the first slab, which stands in the middle of the picture */
+@media (min-width: 821px) and (orientation: landscape) {
+  .cap--skills {
+    width: min(460px, 36vw);
+  }
+}
+
+.cap--skills .contact-giant {
+  margin-bottom: 18px;
+}
+
+.cap--skills .clear-kind {
+  margin-bottom: 14px;
 }
 
 .contact-giant {
@@ -2741,6 +2667,9 @@ html {
 
 .contact-table dd {
   margin: 0;
+  font-weight: 600;
+  line-height: 1.5;
+  color: #f8fafc;
 }
 
 .contact-link {
@@ -2778,6 +2707,26 @@ html {
   }
   .contact-link {
     font-size: 0.95rem;
+  }
+}
+
+/* A phone on its side: under the menu, and only the table */
+@media (max-height: 480px) and (orientation: landscape) {
+  .cap--skills {
+    width: 44vw;
+  }
+  .cap--skills.is-on {
+    transform: translateY(calc(-50% + 34px));
+  }
+  .cap--skills .contact-giant {
+    font-size: 1.7rem;
+    margin-bottom: 10px;
+  }
+  .cap--skills .clear-kind {
+    display: none;
+  }
+  .cap--skills .contact-table {
+    gap: 3px;
   }
 }
 
@@ -2919,37 +2868,4 @@ html {
   .nav__right {
     gap: 10px;
   }
-}
-
-/* ---------- Bold Frameless SKILL & TECH STACK Cave Intro (Photos 3 & 4) ---------- */
-.cap--skill-cave {
-  max-width: min(460px, 42vw);
-}
-
-.skill-cave-hero {
-  pointer-events: none;
-  text-shadow: 0 4px 28px rgba(0, 0, 0, 0.85);
-}
-
-.skill-cave-giant {
-  font-size: clamp(2.6rem, 5vw, 4.4rem);
-  font-weight: 900;
-  line-height: 0.94;
-  letter-spacing: -0.04em;
-  color: #ffffff;
-  margin-bottom: 18px;
-}
-
-.skill-cave-sub {
-  font-size: 0.95rem;
-  font-weight: 700;
-  color: #93c5fd;
-  margin-bottom: 8px;
-}
-
-.skill-cave-list {
-  font-size: 1.02rem;
-  line-height: 1.55;
-  color: #e2e8f0;
-  font-weight: 500;
 }

@@ -22,10 +22,11 @@ export type SpotAction =
 export interface Spot {
   id: string
   place: SpotPlace
+  /** Read out by screen readers */
   label: string
   /** What a click does, when the label does not say it */
   hint?: string
-  /** Where its name appears when the pointer or the keyboard gets there */
+  /** Where the keyboard finds it */
   at: THREE.Vector3
   /** What can be clicked */
   box: THREE.Box3
@@ -98,17 +99,12 @@ export const SPOTS: readonly Spot[] = [
   ...PHOTOS.map(([label, go, local, ...at], i): Spot => ({ id: `foto-${i}`, place: 'room', label: `Pergi ke ${label}`, ...picture(...at), during: [HERO, ENDING], does: { go, local, seconds: 2.6 } })),
   { id: 'potret', place: 'room', label: 'Alhady Fakhri Algayansyah', hint: 'Buka LinkedIn', ...picture(-1.8, 1.31, -1.46, 1.75), during: [HERO, ENDING], does: { link: PROFILE.contacts.linkedin } },
   { id: 'gramofon', place: 'room', label: 'Gramofon', hint: 'Putar musik', at: v(-2.05, 0.95, 0.3), box: box([-2.3, 0.7, 0], [-1.75, 1.16, 0.5]), during: [HERO, ENDING], does: { toggle: 'music' } },
-
-  { id: 'ulang', place: 'room', label: 'Mulai lagi dari awal', ...MONITOR, during: [ENDING], does: { go: 'hero', local: 0, seconds: 3.2 } },
 ]
 
 /** Where the spots of the place on the screen are right now; written by the director, read by the buttons over the picture */
 export const spotView = {
   /** Pixels from the top left, `null` while a spot is out of sight */
   seen: new Map<string, { x: number; y: number }>(),
-  /** The one under the pointer */
-  hot: null as string | null,
-  stamp: 0,
 }
 
 const usable = (spot: Spot, place: string, vh: number) => spot.place === place && spot.during.some(([from, to]) => vh >= from && vh <= to)
@@ -119,7 +115,6 @@ const point = new THREE.Vector3()
 export function placeSpots(place: string, camera: THREE.PerspectiveCamera, vh: number, open: boolean) {
   const { seen } = spotView
   seen.clear()
-  spotView.stamp++
   if (!open) return
   for (const spot of SPOTS) {
     if (!usable(spot, place, vh)) continue

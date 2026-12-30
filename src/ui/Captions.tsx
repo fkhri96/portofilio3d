@@ -1,5 +1,5 @@
 import { BUILD_WINDOW, buildProgress, STAGES, stageAt, stageShare } from '../film/buildStages'
-import { gateAhead } from '../scenes/caveLayout'
+import { gateAhead, wayToGate } from '../scenes/caveLayout'
 import {
   Check,
   Copy,
@@ -8,11 +8,12 @@ import {
   MessageCircle,
   Rotate3d,
 } from 'lucide-react'
-import { useState } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import {
   certificateThumb,
   PROFILE,
   projectAt,
+  projectsWith,
   PROJECT_PLACES,
   whatsappUrl,
   type ProjectPlace,
@@ -185,62 +186,78 @@ function WorldCaption({
   )
 }
 
-function BridgeCaption() {
+/** What I reach for most, set out like the table of the contact page */
+const MOST_USED: readonly (readonly [string, string])[] = [
+  ['Back-End', 'Laravel'],
+  ['Database', 'MySQL'],
+  ['Frontend', 'React, Next.js, TypeScript, Tailwind CSS'],
+  ['AI', 'Gemini AI'],
+  ['Game', 'Roblox Studio (Luau)'],
+]
+
+/** Copy at the foot of the picture, where the middle belongs to what stands or hangs in it */
+function FootCaption({ on, children }: { on: boolean; children: ReactNode }) {
+  return (
+    <>
+      <div className={`foot-shade ${on ? 'is-on' : ''}`} aria-hidden="true" />
+      <section className={`foot ${on ? 'is-on' : ''}`} aria-hidden={!on}>
+        {children}
+      </section>
+    </>
+  )
+}
+
+function BridgeCaption({ onOpenProjects }: Pick<CaptionsProps, 'onOpenProjects'>) {
   const local = useJourney((s) => (s.segment === 'bridge' ? s.local : -1))
   const introActive = local >= 0.02 && local <= 0.12
-  const hudActive = local > 0.13 && local <= 0.94
   const gates = PROFILE.skillGates
-  const gateIdx = gateAhead(Math.max(0, local), gates.length)
-  const gate = gates[gateIdx]
+  const gate = gates[gateAhead(Math.max(0, local), gates.length)]
 
   return (
     <>
-      {/* Bold frameless SKILL & TECH STACK intro matching Photos 3 & 4! */}
-      <section className={`cap cap--left cap--skill-cave ${introActive ? 'is-on' : ''}`} aria-hidden={!introActive}>
-        <div className="skill-cave-hero">
-          <h2 className="skill-cave-giant">
-            SKILL &amp;
-            <br />
-            TECH STACK
-          </h2>
-          <p className="skill-cave-sub">Most frequently used</p>
-          <p className="skill-cave-list">
-            Laravel, React, Next.js, TypeScript, MySQL, Tailwind CSS, Gemini AI, Roblox Studio (Luau)
-          </p>
-        </div>
+      <div className={`world-shade ${introActive ? 'is-on' : ''}`} aria-hidden="true" />
+      <section className={`cap cap--left cap--skills ${introActive ? 'is-on' : ''}`} aria-hidden={!introActive}>
+        <h2 className="contact-giant">
+          Skill &amp;{' '}
+          <br />
+          <span className="text-blue">Tech Stack</span>
+        </h2>
+        <p className="clear-kind">Yang paling sering saya pakai</p>
+        <dl className="contact-table">
+          {MOST_USED.map(([group, tools]) => (
+            <div key={group}>
+              <dt>{group}</dt>
+              <dd>{tools}</dd>
+            </div>
+          ))}
+        </dl>
       </section>
 
-      {/* Names the slate slab the visitor is walking toward */}
-      <section className={`cave-hud ${hudActive ? 'is-on' : ''}`} aria-hidden={!hudActive}>
-        <div className="cave-hud__pill">
-          <div className="cave-hud__top">
-            <span className="eyebrow-inline">Gua Balik Air Terjun · Tech Stack</span>
-            <span className="mono-badge" style={{ borderColor: gate.accent, color: gate.accent }}>
-              {gate.number} / 0{gates.length}
-            </span>
-          </div>
-          <div className="cave-hud__row">
-            <strong className="cave-hud__title">{gate.title}</strong>
-            <div className="route-log route-log--compact" aria-label="API telemetry">
-              <span className={`route-log__method ${gate.routeLog.method === 'POST' ? 'is-post' : ''}`}>
-                {gate.routeLog.method}
-              </span>
-              <span className="route-log__path">{gate.routeLog.path}</span>
-              <span className="route-log__code">{gate.routeLog.code}</span>
-              <span className="route-log__ms">{gate.routeLog.ms}ms</span>
-            </div>
-          </div>
-          <div className="gate-dots" aria-hidden="true">
-            {gates.map((g, i) => (
-              <span
-                key={g.id}
-                className={i === gateIdx ? 'is-on' : ''}
-                style={i === gateIdx ? { background: g.accent } : undefined}
-              />
+      {/* The slab itself names the tools; this tells what they are for and where I have used them */}
+      <FootCaption on={local > 0.13 && local <= 0.94}>
+        <div className="foot__words" key={gate.id}>
+          <p className="clear-eyebrow">{gate.title}</p>
+          <h2>{gate.subtitle}</h2>
+          <p>
+            Dipakai di{' '}
+            {projectsWith(gate).map((p, i, all) => (
+              <Fragment key={p.id}>
+                {i > 0 && (i === all.length - 1 ? ' dan ' : ', ')}
+                <button type="button" onClick={() => onOpenProjects(p.id)}>
+                  {p.title}
+                </button>
+              </Fragment>
             ))}
-          </div>
+          </p>
         </div>
-      </section>
+        <div className="stage-bars" aria-hidden="true">
+          {gates.map((g, i) => (
+            <span key={g.id}>
+              <i style={{ transform: `scaleX(${wayToGate(Math.max(0, local), i)})` }} />
+            </span>
+          ))}
+        </div>
+      </FootCaption>
     </>
   )
 }
@@ -349,32 +366,25 @@ function RoomAboutCaption({ onOpenCertificate }: Pick<CaptionsProps, 'onOpenCert
   const stage = local < 0.806 ? 'cert' : 'photos'
 
   return (
-    <section className={`cave-hud ${active ? 'is-on' : ''}`} aria-hidden={!active}>
-      <div className="cave-hud__pill">
-        <div className="cave-hud__top">
-          <span className="eyebrow-inline">
-            {stage === 'cert' ? `Sertifikat · ${FRAMED.issuer}` : 'Dinding Galeri · Bekasi · Padang · Boyolali'}
-          </span>
-          {stage === 'photos' && (
-            <span className="mono-badge" style={{ borderColor: '#3b82f6', color: '#8db8ff' }}>
-              5 Foto Kenangan
-            </span>
-          )}
-        </div>
-        <div className={`cave-hud__row ${stage === 'cert' ? 'cave-hud__row--action' : ''}`}>
-          <strong className="cave-hud__title">
-            {stage === 'cert'
-              ? FRAMED.title
-              : 'Klik fotonya untuk pergi ke tempat itu'}
-          </strong>
-          {stage === 'cert' && (
+    <FootCaption on={active}>
+      <div className="foot__words" key={stage}>
+        {stage === 'cert' ? (
+          <>
+            <p className="clear-eyebrow">Sertifikat dari {FRAMED.issuer}</p>
+            <h2>{FRAMED.title}</h2>
             <button type="button" className="btn btn--ghost" aria-haspopup="dialog" onClick={() => onOpenCertificate(FRAMED.id)}>
               Lihat {PROFILE.certificates.length} sertifikat
             </button>
-          )}
-        </div>
+          </>
+        ) : (
+          <>
+            <p className="clear-eyebrow">Dinding galeri</p>
+            <h2>Tempat-tempat di perjalanan ini</h2>
+            <p>Klik fotonya untuk pergi ke tempat itu.</p>
+          </>
+        )}
       </div>
-    </section>
+    </FootCaption>
   )
 }
 
@@ -500,7 +510,7 @@ export function Captions({ onJump, onOpenProjects, onOpenCertificate, onToast }:
       <RouteMapCaption />
       <WorldCaption place="kelok9" onOpenProjects={onOpenProjects} />
       <WorldCaption place="worldRoblox" onOpenProjects={onOpenProjects} />
-      <BridgeCaption />
+      <BridgeCaption onOpenProjects={onOpenProjects} />
       <BoyolaliCaption onOpenCertificate={onOpenCertificate} />
       <RoomAboutCaption onOpenCertificate={onOpenCertificate} />
       <ContactCaption onToast={onToast} />

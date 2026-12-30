@@ -2,12 +2,12 @@ import { useEffect, useRef, type RefObject } from 'react'
 import type { Director } from '../engine/Director'
 import { lookAround } from '../engine/lookAround'
 import { tour } from '../engine/tour'
-import { spotView, type Spot } from '../film/spots'
+import type { Spot } from '../film/spots'
 
 /** Pixels a pointer may move and still count as a click */
 const STILL = 6
 /** What has its own use for the pointer. A name on a building has not: a drag may begin on it, only a click is its own. */
-const CONTROLS = 'a, button:not(.callout), input, textarea, select, iframe, label, [role="dialog"], .nav, .gramo-hud, .cave-hud__pill, .cert-list'
+const CONTROLS = 'a, button:not(.callout), input, textarea, select, iframe, label, [role="dialog"], .nav, .gramo-hud, .cert-list'
 const SCROLL_KEYS = ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']
 
 /**
@@ -30,10 +30,7 @@ export function useLookAround(director: RefObject<Director | null>, enabled: boo
     let hovered = 0
     let holding = false
 
-    const heat = (spot: Spot | null) => {
-      spotView.hot = spot?.id ?? null
-      root.classList.toggle('is-on-spot', spot !== null)
-    }
+    const heat = (spot: Spot | null) => root.classList.toggle('is-on-spot', spot !== null)
     const letGo = (throwing: boolean) => {
       if (holding) view.release(throwing)
       holding = false

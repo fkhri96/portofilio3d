@@ -14,7 +14,7 @@ import { GramofonHud } from './ui/GramofonHud'
 import { Loader } from './ui/Loader'
 import { Nav } from './ui/Nav'
 import { ProjectDrawer } from './ui/ProjectDrawer'
-import { LookHint, Spots } from './ui/Spots'
+import { Spots } from './ui/Spots'
 import { TourPanel } from './ui/TourPanel'
 import { OPENING_MS, playOpening } from './ui/opening'
 import { useLookAround } from './ui/useLookAround'
@@ -240,7 +240,6 @@ export default function App() {
       </main>
 
       <Spots enabled={explorable && !touring} onUse={handleSpot} />
-      <LookHint enabled={explorable} touring={touring} />
       <TourPanel onOpenProject={openProjects} />
 
       <GramofonHud />
