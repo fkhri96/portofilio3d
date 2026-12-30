@@ -1,11 +1,13 @@
 import * as THREE from 'three'
 import { passageAt } from '../film/crossings'
+import { handsetVh, poolTime } from '../film/handset'
 import { ENTRY, through } from '../film/entry'
 import { lookAround } from './lookAround'
+import { handset } from './handset'
 import { tour } from './tour'
 import { EXIT } from '../film/exit'
 import { segmentRange, TOTAL_VH } from '../film/journey'
-import { placeSpots, spotUnder, type Spot } from '../film/spots'
+import { PHONES, placeSpots, spotUnder, type Spot } from '../film/spots'
 import { BaburaiScene } from '../scenes/BaburaiScene'
 import { BoyolaliComplexScene } from '../scenes/BoyolaliComplexScene'
 import { CaveTunnelScene } from '../scenes/CaveTunnelScene'
@@ -21,6 +23,7 @@ import { ArchPass } from '../world/ArchPass'
 import { SweepPass } from '../world/SweepPass'
 import { CloudPass } from '../world/CloudPass'
 import { PHOTO_TONE } from '../world/Hour'
+import { SoftFocus } from '../world/SoftFocus'
 
 /** Tone-mapping exposure per scene */
 const EXPOSURE = { night: 1.18, morning: 1.16 }
@@ -43,6 +46,7 @@ export class Director {
   readonly jamGadang: JamGadangScene
   private readonly clouds = new CloudPass()
   private readonly arch = new ArchPass()
+  private readonly softly = new SoftFocus()
   /** The outline of the gate, drawn over the circuit board before Boyolali is there */
   private readonly outline = new THREE.Scene()
 
@@ -129,7 +133,7 @@ export class Director {
         { world: this.simpang, at: segmentRange('worldAi').start },
         { world: { load: () => this.routeMap.load(this.renderer) }, at: segmentRange('routeMap').start },
         { world: this.kelok9, at: segmentRange('kelok9').start },
-        { world: this.waterfall, at: segmentRange('worldRoblox').start },
+        { world: { load: (how) => this.waterfall.load(how).then(() => this.softly.prepare(this.renderer)) }, at: segmentRange('worldRoblox').start },
         { world: this.cave, at: segmentRange('bridge').start },
         { world: this.jamGadang, at: segmentRange('boyolali').start },
       ]),
@@ -243,6 +247,7 @@ export class Director {
 
   /** The thing at a point of the window that can be clicked */
   spotAt(x: number, y: number): Spot | null {
+    if (handset.near > 0.9) return PHONES[this.waterfall.stage.phoneAt(x, y)] ?? null
     return lookAround.free > 0.5 && !tour.current ? spotUnder(this.view.place, this.view.camera, this.lastVh, x, y) : null
   }
 
@@ -406,6 +411,16 @@ export class Director {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
   }
 
+  /** The falls behind the phone lie out of focus once the camera has come close to it */
+  private drawPool() {
+    const { waterfall, renderer } = this
+    const { stage } = waterfall
+    if (!stage.visible) return this.draw(waterfall)
+    renderer.getDrawingBufferSize(this.drawing)
+    this.softly.draw(renderer, () => this.draw(waterfall), stage.blur * this.drawing.y)
+    stage.draw(waterfall.exposure)
+  }
+
   private readonly onPointerMove = (e: PointerEvent) => {
     if (e.pointerType !== 'mouse' || lookAround.held) return
     this.targetPointerX = (e.clientX / window.innerWidth - 0.5) * 2
@@ -419,6 +434,8 @@ export class Director {
     const mapRange = segmentRange('routeMap')
     const kelokRange = segmentRange('kelok9')
     const fallsRange = segmentRange('worldRoblox')
+    const phoneRange = segmentRange('allProjects')
+    const fallsVh = (fallsRange.end - fallsRange.start) * TOTAL_VH
     const caveRange = segmentRange('bridge')
     const jamRange = segmentRange('boyolali')
 
@@ -438,7 +455,7 @@ export class Director {
       const p = this.getProgress()
       const vh = p * TOTAL_VH
       const passage = passageAt(p)
-      lookAround.update(dt, Math.abs(vh - this.lastVh), this.roomToLook(vh) * (1 - (passage?.amount ?? 0)))
+      lookAround.update(dt, Math.abs(vh - this.lastVh), this.roomToLook(vh) * (1 - (passage?.amount ?? 0)) * (1 - Math.min(1, handset.near * 4)))
       this.lastVh = vh
       // Whoever drags the scroll bar away from a building has had enough of it
       if (!tour.current) this.tourVh = vh
@@ -492,12 +509,13 @@ export class Director {
         return
       }
 
-      // 3. Air Terjun Baburai: drone descent, then through the falls (`worldRoblox`)
-      if (p >= fallsRange.start && p < fallsRange.end) {
-        const t = (p - fallsRange.start) / Math.max(1e-5, fallsRange.end - fallsRange.start)
-        this.waterfall.update(t, this.elapsed, dt, this.pointerX, this.pointerY, isPortrait)
-        this.draw(this.waterfall)
-        this.view = { place: 'waterfall', camera: this.waterfall.camera }
+      // 3. Air Terjun Baburai: drone descent, the phone at the pool, then through the falls (`worldRoblox`, `allProjects`)
+      if (p >= fallsRange.start && p < phoneRange.end) {
+        const { waterfall } = this
+        waterfall.walked = handsetVh(p)
+        waterfall.update(poolTime(waterfall.walked, fallsVh), this.elapsed, dt, this.pointerX, this.pointerY, isPortrait)
+        this.drawPool()
+        this.view = { place: 'waterfall', camera: waterfall.camera }
         return
       }
 

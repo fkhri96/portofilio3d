@@ -1,6 +1,6 @@
 import { ExternalLink, Github, Images, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { PROFILE, type Project, type ProjectCategory } from '../data/profile'
+import { PROFILE, smallShot, type Project, type ProjectCategory, type ProjectShot } from '../data/profile'
 
 interface ProjectDrawerProps {
   open: boolean
@@ -9,7 +9,7 @@ interface ProjectDrawerProps {
 }
 
 const FILTERS: { id: 'all' | ProjectCategory; label: string }[] = [
-  { id: 'all', label: 'Semua (8)' },
+  { id: 'all', label: `Semua (${PROFILE.projects.length})` },
   { id: 'web', label: 'Web App' },
   { id: 'si', label: 'Sistem Informasi' },
   { id: 'ai', label: 'AI & CV' },
@@ -17,9 +17,10 @@ const FILTERS: { id: 'all' | ProjectCategory; label: string }[] = [
 ]
 
 /** The project's own screenshot, or its name set large when there is no picture of it */
-function ProjectMedia({ project, activeShot }: { project: Project; activeShot?: string }) {
+function ProjectMedia({ project, shot, small = false }: { project: Project; shot?: ProjectShot; small?: boolean }) {
   const [failed, setFailed] = useState(false)
-  const src = activeShot || project.image
+  const picture = shot?.src ?? project.image
+  const src = picture && small ? smallShot(picture) : picture
 
   useEffect(() => {
     setFailed(false)
@@ -37,7 +38,7 @@ function ProjectMedia({ project, activeShot }: { project: Project; activeShot?: 
   return (
     <img
       src={src}
-      alt={`Tampilan ${project.title}`}
+      alt={shot?.caption ?? `Tampilan ${project.title}`}
       className="drawer-shot"
       loading="lazy"
       onError={() => setFailed(true)}
@@ -79,7 +80,7 @@ export function ProjectDrawer({ open, initialProjectId, onClose }: ProjectDrawer
     filter === 'all' ? PROFILE.projects : PROFILE.projects.filter((p) => p.category === filter)
 
   return (
-    <div className="drawer-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-label="Arsip 8 Proyek Ael">
+    <div className="drawer-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-label="Semua proyek Ael">
       {/* Lenis swallows the wheel while the page is paused; the list has to scroll on its own */}
       <div className="drawer" data-lenis-prevent onClick={(e) => e.stopPropagation()}>
         <div className="drawer__head">
@@ -110,10 +111,7 @@ export function ProjectDrawer({ open, initialProjectId, onClose }: ProjectDrawer
             <div className="detail-grid">
               <div className="detail-media">
                 <div className="detail-frame">
-                  <ProjectMedia
-                    project={selected}
-                    activeShot={selected.shots?.[shotIndex]?.src}
-                  />
+                  <ProjectMedia project={selected} shot={selected.shots?.[shotIndex]} />
                 </div>
                 {selected.shots && selected.shots.length > 0 && (
                   <>
@@ -128,7 +126,7 @@ export function ProjectDrawer({ open, initialProjectId, onClose }: ProjectDrawer
                           aria-label={sh.caption}
                           aria-pressed={idx === shotIndex}
                         >
-                          <img src={sh.src} alt="" loading="lazy" />
+                          <img src={smallShot(sh.src)} alt="" loading="lazy" />
                         </button>
                       ))}
                     </div>
@@ -215,7 +213,7 @@ export function ProjectDrawer({ open, initialProjectId, onClose }: ProjectDrawer
                   }}
                 >
                   <div className="p-card__media">
-                    <ProjectMedia project={project} />
+                    <ProjectMedia project={project} small />
                     {project.shots && (
                       <span className="p-card__shots">
                         <Images size={12} /> {project.shots.length} gambar

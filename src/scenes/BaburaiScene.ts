@@ -3,7 +3,8 @@ import { createFallsMaterial, createSpray, ForestPool } from '../fx/Falls'
 import { hour, withAir } from '../world/Hour'
 import { HOURS } from '../world/hours'
 import { photoTexture, projectAndBake } from '../world/PhotoAssets'
-import { BakedWorld, shot, type Lightmap } from './BakedWorld'
+import { BakedWorld, shot, type Lightmap, type WorldLoading } from './BakedWorld'
+import { HandsetStage } from './pool/HandsetStage'
 
 /** Share of the segment after which the camera leaves the pool and flies through the water */
 const DIVE = 0.7
@@ -17,6 +18,10 @@ export class BaburaiScene extends BakedWorld {
   private readonly spray: ReturnType<typeof createSpray>
   private pool: ForestPool | null = null
   private readonly white = new THREE.Color().setRGB(0.95, 0.98, 0.94)
+  /** The stone with the phone on it, drawn sharp in front of the place */
+  readonly stage: HandsetStage
+  /** Where the visitor is on the stretch of the phone, see film/handset.ts */
+  walked = -Infinity
 
   constructor(renderer: THREE.WebGLRenderer, private readonly mobile: boolean) {
     super(
@@ -70,7 +75,17 @@ export class BaburaiScene extends BakedWorld {
       renderer,
       mobile,
     )
+    this.stage = new HandsetStage(renderer)
     this.spray = createSpray(mobile ? 16 : 30, new THREE.Vector3(0, 0, 2.7), 2.3, 3.4)
+  }
+
+  async load(how?: WorldLoading) {
+    await super.load(how)
+    await this.stage.load().catch((err) => console.error('HP di tepi kolam gagal dimuat.', err))
+  }
+
+  protected steer(dt: number, pointerX: number, pointerY: number) {
+    this.stage.update(this.walked, dt, this.camera, pointerX, pointerY)
   }
 
   protected readonly farGround = false

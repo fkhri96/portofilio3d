@@ -589,6 +589,9 @@ export abstract class BakedWorld {
     return createFarLand(this.farGroundY)
   }
 
+  /** Last word on the camera, for places that hold something of their own to go to */
+  protected steer(_dt: number, _pointerX: number, _pointerY: number) {}
+
   private applyShot(t: number, damp: number) {
     const { shots } = this.files
     const last = shots.length - 1
@@ -633,6 +636,7 @@ export abstract class BakedWorld {
     cam.updateProjectionMatrix()
     lookAround.apply(cam, this.look)
     this.guide?.apply(cam, dt, isPortrait)
+    this.steer(dt, pointerX, pointerY)
     cam.updateMatrixWorld()
     this.follow(elapsed)
     this.updateBuildings(t, damp, dt)

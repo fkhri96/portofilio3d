@@ -12,6 +12,7 @@ export type SpotPlace = 'room' | 'kompleks' | 'simpang' | 'waterfall' | 'cave' |
 
 export type SpotAction =
   | { tour: TourPlace }
+  | { project: string }
   | { certificate: string }
   | { link: string }
   /** Travels along the page to a share of a segment, in so many seconds */
@@ -62,7 +63,7 @@ const SLABS: readonly [number, number, number][] = [[1.19, 1.42, -20.14], [5.33,
 const PHOTOS: readonly [string, SegmentId, number, number, number, number, number][] = [
   ['Jam Gadang', 'boyolali', 0.21, -2.62, 1.68, -2.4, 1.89],
   ['Kelok 9', 'kelok9', 0.35, -2.34, 1.7, -2.12, 1.91],
-  ['Air Terjun Baburai', 'worldRoblox', 0.25, -2.06, 1.67, -1.84, 1.88],
+  ['Air Terjun Baburai', 'worldRoblox', 0.357, -2.06, 1.67, -1.84, 1.88],
   ['Simpang Siaga', 'worldAi', 0.65, -2.49, 1.32, -2.27, 1.53],
   ['Boyolali', 'worldWeb', 0.65, -2.19, 1.3, -1.97, 1.51],
 ]
@@ -81,7 +82,7 @@ export const SPOTS: readonly Spot[] = [
 
   { ...building('worldWeb'), place: 'kompleks', at: v(6.5, 7.6, 5.2), box: box([-12.6, 0.4, -6], [12.8, 16, 6.4]), during: [[ENTRY.arrival[1] + 24, along('worldWeb', 0, 0.93)[1]]] },
   { ...building('worldAi'), place: 'simpang', at: v(9, 6.2, 1.4), box: box([-9.4, 0.8, -6.2], [16, 10.4, 3.8]), during: [along('worldAi', 0.12, 0.92)] },
-  { ...building('worldRoblox'), place: 'waterfall', at: v(0, 7.5, -1.2), box: box([-3.4, 0.2, -3], [3.4, 17, 2.4]), during: [along('worldRoblox', 0.13, 0.7)] },
+  { ...building('worldRoblox'), place: 'waterfall', at: v(0, 7.5, -1.2), box: box([-3.4, 0.2, -3], [3.4, 17, 2.4]), during: [along('worldRoblox', 0.186, 0.95)] },
 
   ...PROFILE.skillGates.map((gate, i): Spot => {
     const s = GATE_FIRST + i * GATE_STEP
@@ -100,6 +101,9 @@ export const SPOTS: readonly Spot[] = [
   { id: 'potret', place: 'room', label: 'Alhady Fakhri Algayansyah', hint: 'Buka LinkedIn', ...picture(-1.8, 1.31, -1.46, 1.75), during: [HERO, ENDING], does: { link: PROFILE.contacts.linkedin } },
   { id: 'gramofon', place: 'room', label: 'Gramofon', hint: 'Putar musik', at: v(-2.05, 0.95, 0.3), box: box([-2.3, 0.7, 0], [-1.75, 1.16, 0.5]), during: [HERO, ENDING], does: { toggle: 'music' } },
 ]
+
+/** The phones at the pool; the scene itself finds the one under the pointer, and the copy beside them has the buttons */
+export const PHONES: readonly Spot[] = PROFILE.projects.map((p) => ({ id: `hp-${p.id}`, place: 'waterfall', label: p.title, at: v(0, 0, 0), box: new THREE.Box3(), during: [], does: { project: p.id } }))
 
 /** Where the spots of the place on the screen are right now; written by the director, read by the buttons over the picture */
 export const spotView = {

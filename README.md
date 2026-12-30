@@ -18,6 +18,7 @@ Di Boyolali, Simpang Siaga, dan Kelok 9, bangunannya tersusun sedikit demi sedik
 | Peta 3D Jawa dan Sumatera | Malam sampai pagi | Boyolali, Bekasi, dan Padang dalam hidup saya |
 | Kelok 9, Lima Puluh Kota | 10.30 | Proyek Ael Store |
 | Air Terjun Baburai, Padang Pariaman | 16.30 | Proyek Treasure Hunting |
+| Tepi kolam air terjun | 16.30 | Deretan HP di atas batu, satu untuk tiap proyek |
 | Gua di balik air terjun | | Skill dan tech stack, ditulis di papan batu |
 | Jam Gadang, Bukittinggi | 18.15 | Riwayat sekolah dan sertifikat |
 | Kembali ke kamar | | Galeri foto dan kontak |
@@ -28,6 +29,8 @@ Di Boyolali, Simpang Siaga, dan Kelok 9, bangunannya tersusun sedikit demi sedik
 | ![Peta 3D malam hari dengan rute dari Boyolali ke Sumatera](docs/peta.jpg) | ![Jembatan layang Kelok 9 di tengah hutan](docs/kelok9.jpg) |
 | ![Air Terjun Baburai dilihat dari atas](docs/airterjun.jpg) | ![Gua kapur dengan daftar skill di papan batu](docs/gua.jpg) |
 
+![Deretan HP di atas batu di tepi kolam air terjun, yang terdepan menampilkan Absensi Kampus](docs/hp-proyek.jpg)
+
 ![Jam Gadang saat senja, sebagian masih berupa garis rancangan](docs/jamgadang.jpg)
 
 ## Detail kecil
@@ -35,6 +38,7 @@ Di Boyolali, Simpang Siaga, dan Kelok 9, bangunannya tersusun sedikit demi sedik
 - Perangkat pengunjung menentukan pintu masuknya: monitor di komputer, laptop di tablet, dan ponsel di HP.
 - Jarum Jam Gadang menunjukkan jam di perangkat pengunjung.
 - Jam Gadang juga jalan keluar dari komputer: jarum menitnya berputar satu kali, muka jamnya berganti menjadi baterai di papan sirkuit, lalu kamera terbang mundur sampai keluar dari layar.
+- Di tepi kolam ada deretan HP, satu untuk tiap proyek. HP-nya naik satu per satu dari alas batunya, bisa digeser ke kiri dan kanan, dan diklik untuk membuka detailnya. Layarnya menampilkan aplikasinya persis seperti di HP sungguhan.
 - Playlist Spotify bisa diputar lewat tombol piringan hitam di menu atas.
 - Tahan lalu geser untuk melihat ke segala arah di tiap tempat. Bangunan proyek, foto di dinding kamar, lampu meja, dan jam di Jam Gadang bisa diklik.
 - Nama bagian di bangunan proyek (Desain UI, Database, Backend, Frontend, Deploy) membuka tur 3D. Kameranya terbang mendekat, bagian itu tersusun ulang sambil dijelaskan, dan bangunannya bisa diputar ke segala arah. Di Jam Gadang turnya naik tingkat demi tingkat mengikuti riwayat sekolah saya.
@@ -52,6 +56,7 @@ Di Boyolali, Simpang Siaga, dan Kelok 9, bangunannya tersusun sedikit demi sedik
 | Kampung Pancing & Tani | Game simulator memancing dan bertani bertema Nusantara | Roblox Studio, Luau, Rojo | [Kode](https://github.com/fkhri96/kampun-pancing-dan-tani-roblox) |
 | Lapor Desa | Pengumuman, layanan online, dan pengaduan warga Desa Cepogo | Laravel, MySQL, Bootstrap | |
 | Catatan Guru | Jurnal kegiatan mengajar untuk guru | Laravel, MySQL, Bootstrap | |
+| Eduscape Kampus | Aplikasi perkuliahan untuk admin, dosen, dan mahasiswa | Laravel, PHP, Blade | [Kode](https://github.com/fkhri96/eduscape-kampus) |
 | Hand Effects | Efek visual yang mengikuti gerakan jari lewat kamera | Python, OpenCV, MediaPipe | [Kode](https://github.com/fkhri96/hand_effects) |
 
 ## Dibuat dengan

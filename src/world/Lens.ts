@@ -83,6 +83,11 @@ export class ScreenPass {
     this.scene.add(mesh)
   }
 
+  /** Makes the program ahead of time, so that the first drawing does not have to wait for it */
+  prepare(renderer: THREE.WebGLRenderer) {
+    renderer.compile(this.scene, this.camera)
+  }
+
   /** @param over keep what is already on the canvas and draw on top of it */
   draw(renderer: THREE.WebGLRenderer, over = false) {
     const { autoClear } = renderer

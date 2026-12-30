@@ -1,5 +1,6 @@
 import { useEffect, useRef, type RefObject } from 'react'
 import type { Director } from '../engine/Director'
+import { handset } from '../engine/handset'
 import { lookAround } from '../engine/lookAround'
 import { tour } from '../engine/tour'
 import type { Spot } from '../film/spots'
@@ -13,7 +14,8 @@ const SCROLL_KEYS = ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'
 /**
  * Drag anywhere on the picture to look about, click on a thing to use it. A finger that starts sideways looks about
  * and may then go any way; one that starts up or down scrolls the page as ever. On a tour all of it turns the building,
- * and wheel or two fingers bring it closer.
+ * and wheel or two fingers bring it closer. Before the row of phones at the
+ * pool a drag to the side pushes the row, and the arrows go from one phone to the next.
  */
 export function useLookAround(director: RefObject<Director | null>, enabled: boolean, touring: boolean, onUse: (spot: Spot) => void) {
   const use = useRef(onUse)
@@ -22,8 +24,9 @@ export function useLookAround(director: RefObject<Director | null>, enabled: boo
   useEffect(() => {
     if (!enabled) return
     const root = document.documentElement
-    const view = touring ? tour : lookAround
-    const free = () => touring || lookAround.free > 0
+    const atPhone = () => !touring && handset.near > 0.6
+    let view: typeof tour | typeof lookAround | typeof handset = touring ? tour : lookAround
+    const free = () => touring || atPhone() || lookAround.free > 0
     const fingers = new Map<number, { x: number; y: number }>()
     let press: { id: number; x: number; y: number; at: number; touch: boolean; moved: boolean; named: boolean } | null = null
     let last = { x: 0, y: 0, at: 0 }
@@ -58,6 +61,7 @@ export function useLookAround(director: RefObject<Director | null>, enabled: boo
       press = { id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp, touch: e.pointerType === 'touch', moved: false, named }
       last = { x: e.clientX, y: e.clientY, at: e.timeStamp }
       if (free()) {
+        view = touring ? tour : atPhone() ? handset : lookAround
         view.grab()
         holding = true
       }
@@ -108,14 +112,21 @@ export function useLookAround(director: RefObject<Director | null>, enabled: boo
       }
       if (touring || looked || !clicked) return
       const spot = director.current?.spotAt(e.clientX, e.clientY)
-      if (spot) use.current(spot)
+      if (!spot) return
+      // The click that follows a tap would land on whatever opens under the finger
+      if (e.pointerType === 'touch') {
+        window.addEventListener('click', swallow, { capture: true, once: true })
+        window.setTimeout(() => window.removeEventListener('click', swallow, true), 400)
+      }
+      use.current(spot)
     }
     const key = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return
       if (touring && e.key === 'Escape') return tour.close()
       const inPanel = (e.target as Element).closest?.('.tour')
       if (!inPanel && (e.target as Element).closest?.('input, textarea, select, [role="dialog"], .cert-list')) return
-      const lift = touring || e.shiftKey ? 9 : 0
+      const lift = touring || (e.shiftKey && !atPhone()) ? 9 : 0
+      view = touring ? tour : atPhone() ? handset : lookAround
       if (e.key === 'ArrowLeft') view.nudge(touring ? -12 : 12, 0)
       else if (e.key === 'ArrowRight') view.nudge(touring ? 12 : -12, 0)
       else if (lift && e.key === 'ArrowUp') view.nudge(0, lift)

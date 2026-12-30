@@ -8,6 +8,7 @@ export type SegmentId =
   | 'routeMap'
   | 'kelok9'
   | 'worldRoblox'
+  | 'allProjects'
   | 'bridge'
   | 'boyolali'
   | 'roomAbout'
@@ -20,7 +21,8 @@ export const SEGMENTS: readonly { id: SegmentId; label: string; vh: number; nav?
   { id: 'worldAi', label: 'Simpang 5', vh: 270, nav: true },
   { id: 'routeMap', label: 'Peta 3D', vh: 240, nav: true },
   { id: 'kelok9', label: 'Kelok 9', vh: 250, nav: true },
-  { id: 'worldRoblox', label: 'Air Terjun', vh: 260, nav: true },
+  { id: 'worldRoblox', label: 'Air Terjun', vh: 182, nav: true },
+  { id: 'allProjects', label: 'Semua Proyek', vh: 242, nav: false },
   { id: 'bridge', label: 'Skill Gunung', vh: 340, nav: true },
   { id: 'boyolali', label: 'Jam Gadang', vh: 250, nav: true },
   { id: 'roomAbout', label: 'Tentang', vh: 309, nav: true },

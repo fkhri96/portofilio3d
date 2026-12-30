@@ -1126,6 +1126,69 @@ html {
   }
 }
 
+/* ---------- The row of phones at the pool ---------- */
+/* Up to the first phone, whose width follows the height of the screen: see HandsetStage.ts */
+.foot__words--phone {
+  max-width: min(600px, calc(52.5vw - 21.4vh - 28px));
+}
+
+.foot__words--phone .btn-row {
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.foot__words--phone .btn {
+  margin: 0;
+}
+
+/* The shade ends before the first phone */
+.foot-shade:has(+ .foot .foot__words--phone) {
+  height: 460px;
+  background: linear-gradient(0deg, rgba(5, 9, 22, 0.9) 0, rgba(5, 9, 22, 0.7) 230px, rgba(5, 9, 22, 0) 100%);
+  mask-image: linear-gradient(90deg, #000 0, #000 28%, transparent 50%);
+}
+
+/* One line for every project: a click brings its phone to the front */
+.foot__row {
+  display: flex;
+  gap: 6px;
+  max-width: min(460px, calc(52.5vw - 21.4vh - 28px));
+  margin-top: 6px;
+}
+
+.foot__row button {
+  position: relative;
+  flex: 1;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  pointer-events: auto;
+}
+
+.foot__row button::before {
+  content: '';
+  position: absolute;
+  inset: 20px 0 auto;
+  height: 3px;
+  background: rgba(190, 210, 245, 0.3);
+  transition: background 0.3s;
+}
+
+.foot__row button:hover::before {
+  background: rgba(214, 228, 252, 0.7);
+}
+
+.foot__row button[aria-current]::before {
+  background: #8db8ff;
+}
+
+.foot__row button:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: -4px;
+  border-radius: 6px;
+}
+
 /* ---------- Certificates in About ---------- */
 /* The padding leaves room for the focus ring inside the scrolling box; the margin keeps the text on its line */
 .cap--certs {
@@ -2460,7 +2523,19 @@ html {
   }
   .drawer__grid,
   .detail-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* One row to swipe through, so that a dozen pictures do not push the text away */
+  .shot-thumbs {
+    flex-wrap: nowrap;
+    margin-inline: -4px;
+    padding: 4px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .shot-thumb {
+    flex: none;
   }
   .nav__pill-txt {
     display: none;
@@ -2858,6 +2933,14 @@ html {
   .foot {
     left: 14px;
     right: 14px;
+  }
+  .foot__words--phone,
+  .foot__row {
+    max-width: none;
+  }
+  .foot-shade:has(+ .foot .foot__words--phone) {
+    height: min(380px, 42dvh);
+    mask-image: none;
   }
   /* The ways to reach me in columns, each with its label on top */
   .contact-giant {

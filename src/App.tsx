@@ -2,6 +2,7 @@ import Lenis from 'lenis'
 import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { PROFILE, type CertificateItem } from './data/profile'
 import { Director } from './engine/Director'
+import { handset } from './engine/handset'
 import { trackLoading } from './engine/loading'
 import { tour, useTour } from './engine/tour'
 import { TOTAL_VH, journey, musicBus, progressOf, type SegmentId } from './film/journey'
@@ -168,8 +169,8 @@ export default function App() {
             ? 0.48
             : id === 'kelok9'
               ? 0.35
-              : id === 'worldRoblox'
-                ? 0.25
+              : id === 'worldRoblox' || id === 'allProjects'
+                ? 0.357
                 : id === 'bridge'
                   ? 0.12
                   : id === 'boyolali'
@@ -199,13 +200,18 @@ export default function App() {
         const progress = does.tour === 'worldRoblox' ? 1 : buildProgress(does.tour, local)
         tour.open(does.tour, progress < 1 ? stageAt(progress) : 0)
       }
+      else if ('project' in does) {
+        // It is in front when the visitor comes back from its details
+        handset.show(PROFILE.projects.findIndex((p) => p.id === does.project))
+        openProjects(does.project)
+      }
       else if ('certificate' in does) openCertificate(does.certificate)
       else if ('link' in does) window.open(does.link, '_blank', 'noopener,noreferrer')
       else if ('go' in does) travel(progressOf(does.go, does.local), does.seconds)
       else if (does.toggle === 'lamp') directorRef.current?.toggleLamp()
       else musicBus.set({ panelOpen: !musicBus.get().panelOpen })
     },
-    [openCertificate, travel],
+    [openCertificate, openProjects, travel],
   )
   const explorable = stage === 'open' && !drawerOpen && !certificate && !webglError
   useLookAround(directorRef, explorable, touring, handleSpot)
@@ -218,9 +224,9 @@ export default function App() {
       {webglError ? (
         <div className="webgl-fallback">
           <h2>Mode 3D tidak tersedia di browser ini</h2>
-          <p>Kamu tetap bisa menjelajahi seluruh 8 proyek Ael lewat arsip interaktif.</p>
+          <p>Kamu tetap bisa menjelajahi seluruh {PROFILE.projects.length} proyek Ael lewat arsip interaktif.</p>
           <button type="button" className="btn btn--primary" onClick={() => openProjects()}>
-            Buka Semua Proyek (8)
+            Buka Semua Proyek ({PROFILE.projects.length})
           </button>
         </div>
       ) : (

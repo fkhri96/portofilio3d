@@ -9,7 +9,7 @@ interface NavProps {
 }
 
 const SIMPLE_LINKS: { id: SegmentId; label: string; activeSegments: SegmentId[] }[] = [
-  { id: 'worldWeb', label: 'Projects', activeSegments: ['worldWeb', 'worldAi', 'routeMap', 'kelok9', 'worldRoblox'] },
+  { id: 'worldWeb', label: 'Projects', activeSegments: ['worldWeb', 'worldAi', 'routeMap', 'kelok9', 'worldRoblox', 'allProjects'] },
   { id: 'bridge', label: 'Skills', activeSegments: ['bridge'] },
   { id: 'boyolali', label: 'About', activeSegments: ['boyolali', 'roomAbout'] },
   { id: 'contact', label: 'Contact', activeSegments: ['contact'] },

@@ -294,7 +294,14 @@ export class CaveTunnelScene {
     this.scene.environment = pmrem.fromScene(this.scene, 0.03, 0.2, 60, { position: caveAxis(50).setY(1.9) }).texture
     this.scene.environmentIntensity = 1.6
     pmrem.dispose()
-    await this.renderer.compileAsync(this.scene, this.camera)
+    // The stream mirrors the cave in a picture of its own, for which every material needs a second program
+    const mirror = new THREE.WebGLRenderTarget(4, 4)
+    const seen = this.renderer.compileAsync(this.scene, this.camera)
+    this.renderer.setRenderTarget(mirror)
+    const mirrored = this.renderer.compileAsync(this.scene, this.camera)
+    this.renderer.setRenderTarget(null)
+    await Promise.all([seen, mirrored])
+    mirror.dispose()
     this.ready = true
   }
 

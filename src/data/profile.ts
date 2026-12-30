@@ -26,6 +26,8 @@ export interface Project {
   /** Left out when no picture of the project exists; its title is set on the cover instead */
   image?: string
   shots?: ProjectShot[]
+  /** What the phone at the pool shows of it, in `assets/projects/hp`: the application as phones get it, or its code */
+  phone: string[]
   /** Address of the live demo; empty until there is one, and then the project is not a link */
   demo: string
   repo?: string
@@ -135,7 +137,20 @@ export const PROFILE = {
       result:
         'Sudah online. Rekap kehadiran tersusun sendiri dan bisa dicek kapan saja oleh dosen maupun admin.',
       tech: ['Laravel', 'MySQL', 'Bootstrap 5', 'SweetAlert2'],
+      phone: ['absensi-kampus-1', 'absensi-kampus-2'],
       image: '/assets/projects/absensi-kampus.jpg',
+      shots: [
+        { src: '/assets/projects/absensi-kampus.jpg', caption: 'Halaman depan · masuk sebagai mahasiswa atau dosen' },
+        { src: '/assets/projects/absensi-kampus/mahasiswa-login.jpg', caption: 'Login mahasiswa' },
+        { src: '/assets/projects/absensi-kampus/dosen-login.jpg', caption: 'Login dosen' },
+        { src: '/assets/projects/absensi-kampus/admin-login.jpg', caption: 'Login admin' },
+        { src: '/assets/projects/absensi-kampus/dosen-qr.jpg', caption: 'Dosen · QR sesi yang berganti otomatis, plus kode untuk yang tidak bisa scan' },
+        { src: '/assets/projects/absensi-kampus/mahasiswa-scan.jpg', caption: 'Mahasiswa · scan QR lewat kamera, ketik kode sesi, atau baca dari foto' },
+        { src: '/assets/projects/absensi-kampus/dosen-absensi.jpg', caption: 'Dosen · daftar sesi absensi, bisa dibuka dan ditutup' },
+        { src: '/assets/projects/absensi-kampus/mahasiswa-izin.jpg', caption: 'Mahasiswa · ajukan izin atau sakit dengan lampiran surat' },
+        { src: '/assets/projects/absensi-kampus/admin-dashboard.jpg', caption: 'Admin · dashboard jadwal, sesi terbaru, dan data master' },
+        { src: '/assets/projects/absensi-kampus/admin-laporan.jpg', caption: 'Admin · laporan kehadiran dengan saringan dan tombol cetak' },
+      ],
       demo: 'https://absensikampusuby.gt.tc/?i=1',
       repo: 'https://github.com/fkhri96/absensi',
       badge: 'Live',
@@ -163,14 +178,19 @@ export const PROFILE = {
       result:
         'Mampu meringkas dokumen hingga puluhan ribu karakter lengkap dengan sitasi halaman, riwayat, folder, ekspor PDF, dan mode gelap/terang.',
       tech: ['Next.js', 'React', 'TypeScript', 'Supabase', 'Gemini API', 'Tailwind CSS'],
+      phone: ['asisten-belajar-ai-1', 'asisten-belajar-ai-2'],
       image: '/assets/projects/asisten-belajar-ai.jpg',
       shots: [
         { src: '/assets/projects/asisten-belajar-ai/landing-gelap.jpg', caption: 'Halaman depan · contoh catatan rapat diringkas jadi Poin Penting' },
         { src: '/assets/projects/asisten-belajar-ai/landing-terang.jpg', caption: 'Halaman depan · tema terang' },
-        { src: '/assets/projects/asisten-belajar-ai/sorotan.jpg', caption: 'Demo sorotan · bagian penting ditandai' },
-        { src: '/assets/projects/asisten-belajar-ai/masuk.jpg', caption: 'Login · email, Google, OTP, atau mode tamu' },
-        { src: '/assets/projects/asisten-belajar-ai/mode-ringkasan.jpg', caption: 'Pilihan mode ringkasan & Tanya Bebas' },
-        { src: '/assets/projects/asisten-belajar-ai/hasil-ringkasan.jpg', caption: 'Hasil ringkasan PDF 40 ribu karakter dengan nomor halaman' },
+        { src: '/assets/projects/asisten-belajar-ai/sorotan.jpg', caption: 'Demo sorotan · bagian penting ditandai, sisanya dilewati' },
+        { src: '/assets/projects/asisten-belajar-ai/ringkasan.jpg', caption: 'Demo sorotan · bacaan kuliah jadi empat poin' },
+        { src: '/assets/projects/asisten-belajar-ai/fitur.jpg', caption: 'Yang bisa dimasukkan · teks, PDF, DOCX, artikel, YouTube, dan rekaman suara' },
+        { src: '/assets/projects/asisten-belajar-ai/masuk.jpg', caption: 'Masuk · email, Google, kode email, atau mode tamu' },
+        { src: '/assets/projects/asisten-belajar-ai/daftar.jpg', caption: 'Buat akun' },
+        { src: '/assets/projects/asisten-belajar-ai/kode.jpg', caption: 'Masuk dengan kode · tanpa kata sandi' },
+        { src: '/assets/projects/asisten-belajar-ai/mode-ringkasan.jpg', caption: 'Pilihan mode · Poin Penting, TL;DR, Action Items, Penjelasan Sederhana, Tanya Bebas' },
+        { src: '/assets/projects/asisten-belajar-ai/hasil-ringkasan.jpg', caption: 'Hasil ringkasan PDF 40 ribu karakter, lengkap dengan nomor halaman' },
       ],
       demo: 'https://asistenael.vercel.app/',
       repo: 'https://github.com/fkhri96',
@@ -199,6 +219,7 @@ export const PROFILE = {
       result:
         'Alur beli hingga pembayaran terverifikasi otomatis dengan struktur API yang bersih dan mudah dikembangkan.',
       tech: ['Laravel', 'REST API', 'React', 'Midtrans', 'MySQL'],
+      phone: ['ael-store-1', 'ael-store-2'],
       image: '/assets/projects/aelstr.jpg',
       demo: '',
       repo: 'https://github.com/fkhri96',
@@ -227,6 +248,7 @@ export const PROFILE = {
       result:
         'Dunia multiplayer yang padu antara visual landmark, sistem siang-malam, dan mekanik Excavation Reset.',
       tech: ['Roblox Studio', 'Lua (Luau)', 'Map Design', 'NPC & Quest', 'Multiplayer'],
+      phone: ['treasure-hunting-1'],
       image: '/assets/projects/treasure-hunting.jpg',
       shots: [
         { src: '/assets/projects/treasure-hunting.jpg', caption: 'Ilustrasi map · Starter Island dari atas' },
@@ -254,6 +276,7 @@ export const PROFILE = {
       result:
         'Loop permainan santai yang lengkap dan arsitektur skrip yang rapi untuk dikembangkan bersama.',
       tech: ['Lua (Luau)', 'Roblox Studio', 'Rojo', 'Map Design'],
+      phone: ['kampung-pancing-1'],
       demo: '',
       repo: 'https://github.com/fkhri96/kampun-pancing-dan-tani-roblox',
       badge: 'Game',
@@ -273,7 +296,17 @@ export const PROFILE = {
       result:
         'Warga lebih mudah mengakses info desa dan perangkat desa punya panel manajemen terpusat.',
       tech: ['Laravel', 'MySQL', 'Bootstrap'],
+      phone: ['lapor-desa-1', 'lapor-desa-2'],
       image: '/assets/projects/lapor_desa.jpg',
+      shots: [
+        { src: '/assets/projects/lapor_desa.jpg', caption: 'Beranda · Desa Cepogo' },
+        { src: '/assets/projects/lapor-desa/layanan.jpg', caption: 'Beranda · layanan surat, pengaduan, dan informasi desa' },
+        { src: '/assets/projects/lapor-desa/profil.jpg', caption: 'Profil desa' },
+        { src: '/assets/projects/lapor-desa/pengaduan.jpg', caption: 'Form pengaduan warga, bisa menyertakan foto' },
+        { src: '/assets/projects/lapor-desa/surat.jpg', caption: 'Form pengajuan surat dengan berkas pendukung' },
+        { src: '/assets/projects/lapor-desa/informasi.jpg', caption: 'Informasi desa' },
+        { src: '/assets/projects/lapor-desa/login.jpg', caption: 'Login admin desa' },
+      ],
       demo: '',
       repo: 'https://github.com/fkhri96',
       badge: 'Source',
@@ -293,14 +326,62 @@ export const PROFILE = {
       result:
         'Catatan kegiatan mengajar tersusun rapi per tanggal dan mudah ditinjau ulang kapan saja.',
       tech: ['Laravel', 'MySQL', 'Bootstrap'],
+      phone: ['catatan-guru-1', 'catatan-guru-2'],
       image: '/assets/projects/catatanguru.jpg',
+      shots: [
+        { src: '/assets/projects/catatanguru.jpg', caption: 'Beranda · portal catatan mengajar dan absensi' },
+        { src: '/assets/projects/catatan-guru/selamat-datang.jpg', caption: 'Beranda · tiga fitur utama untuk guru' },
+        { src: '/assets/projects/catatan-guru/login.jpg', caption: 'Login · satu halaman untuk admin dan guru' },
+        { src: '/assets/projects/catatan-guru/guru-dashboard.jpg', caption: 'Guru · dashboard dengan jadwal berikutnya dan catatan yang terlewat' },
+        { src: '/assets/projects/catatan-guru/guru-jadwal.jpg', caption: 'Guru · jadwal mengajar mingguan' },
+        { src: '/assets/projects/catatan-guru/guru-tulis.jpg', caption: 'Guru · tulis catatan harian mengajar' },
+        { src: '/assets/projects/catatan-guru/guru-absensi.jpg', caption: 'Guru · absensi siswa per kelas (nama disamarkan)' },
+        { src: '/assets/projects/catatan-guru/guru-rekap.jpg', caption: 'Guru · rekap absensi bulanan, bisa dicetak atau diunduh ke Excel (nama disamarkan)' },
+        { src: '/assets/projects/catatan-guru/admin-dashboard.jpg', caption: 'Admin · dashboard dan status absensi tiap kelas (nama disamarkan)' },
+        { src: '/assets/projects/catatan-guru/admin-pengguna.jpg', caption: 'Admin · akun admin dan guru (nama disamarkan)' },
+        { src: '/assets/projects/catatan-guru/admin-kelas.jpg', caption: 'Admin · data kelas dan wali kelas (nama disamarkan)' },
+        { src: '/assets/projects/catatan-guru/admin-jadwal.jpg', caption: 'Admin · jadwal mengajar per hari, guru, dan kelas (nama disamarkan)' },
+        { src: '/assets/projects/catatan-guru/admin-mapel.jpg', caption: 'Admin · mata pelajaran dan pengampunya (nama disamarkan)' },
+      ],
       demo: '',
       repo: 'https://github.com/fkhri96',
       badge: 'Source',
     },
     {
-      id: 'hand-effects',
+      id: 'eduscape-kampus',
       number: '08',
+      title: 'Eduscape Kampus',
+      kind: 'Sistem Informasi · Kampus',
+      category: 'si',
+      summary:
+        'Aplikasi perkuliahan untuk admin, dosen, dan mahasiswa: fakultas dan program studi, mata kuliah, jadwal, materi, tugas, kuis, sampai nilai.',
+      problem:
+        'Data fakultas, mata kuliah, jadwal, dan nilai dipakai oleh tiga peran yang berbeda, jadi perlu satu tempat yang sama.',
+      solution:
+        'Aplikasi Laravel dengan satu halaman login untuk semua peran. Admin mengatur akun, fakultas, program studi, mata kuliah dan pengampunya, serta jadwal per semester.',
+      result:
+        'Dashboard menunjukkan mata kuliah mana yang belum siap berjalan, dan laporan akademiknya bisa dicetak atau diunduh untuk Excel.',
+      tech: ['Laravel', 'PHP', 'Blade'],
+      phone: ['eduscape-kampus-1', 'eduscape-kampus-2'],
+      image: '/assets/projects/eduscape-kampus/beranda.jpg',
+      shots: [
+        { src: '/assets/projects/eduscape-kampus/beranda.jpg', caption: 'Beranda · pintu masuk admin, dosen, dan mahasiswa' },
+        { src: '/assets/projects/eduscape-kampus/akademik.jpg', caption: 'Beranda · daftar fakultas dan program studi' },
+        { src: '/assets/projects/eduscape-kampus/login.jpg', caption: 'Login · satu halaman untuk semua peran' },
+        { src: '/assets/projects/eduscape-kampus/admin-dashboard.jpg', caption: 'Admin · dashboard dan kesiapan mata kuliah' },
+        { src: '/assets/projects/eduscape-kampus/admin-pengguna.jpg', caption: 'Admin · akun admin, dosen, dan mahasiswa (nama disamarkan)' },
+        { src: '/assets/projects/eduscape-kampus/admin-fakultas.jpg', caption: 'Admin · fakultas dan program studi' },
+        { src: '/assets/projects/eduscape-kampus/admin-matkul.jpg', caption: 'Admin · mata kuliah, pengampu, dan jumlah peserta (nama disamarkan)' },
+        { src: '/assets/projects/eduscape-kampus/admin-jadwal.jpg', caption: 'Admin · jadwal kuliah per semester (nama disamarkan)' },
+        { src: '/assets/projects/eduscape-kampus/admin-laporan.jpg', caption: 'Admin · laporan akademik, bisa dicetak atau diunduh untuk Excel' },
+      ],
+      demo: '',
+      repo: 'https://github.com/fkhri96/eduscape-kampus',
+      badge: 'Source',
+    },
+    {
+      id: 'hand-effects',
+      number: '09',
       title: 'Hand Effects',
       kind: 'Eksperimen · Computer Vision',
       category: 'ai',
@@ -313,6 +394,7 @@ export const PROFILE = {
       result:
         'Pelacakan gestur mulus di 30 FPS dengan visualisasi responsif mengikuti gerakan jari.',
       tech: ['Python', 'OpenCV', 'MediaPipe'],
+      phone: ['hand-effects-1'],
       demo: '',
       repo: 'https://github.com/fkhri96',
       badge: 'Eksperimen',
@@ -498,6 +580,9 @@ export function projectsWith({ items }: SkillGate): Project[] {
   const has = (tool: string) => items.some((item) => item.includes(tool.replace(/ \d+$/, '')))
   return PROFILE.projects.filter((p) => p.tech.some(has))
 }
+
+/** The same picture 720 pixels wide, for lists */
+export const smallShot = (src: string) => `/assets/projects/kecil/${src.replace('/assets/projects/', '').replace('/', '-').replace(/\.jpg$/, '.webp')}`
 
 export const certificateImage = (sheet: CertificateSheet) => `/assets/certificates/${sheet.file}`
 export const certificateThumb = (sheet: CertificateSheet) => `/assets/certificates/mini/${sheet.file}`

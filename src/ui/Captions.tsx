@@ -17,6 +17,8 @@ import {
   whatsappUrl,
   type ProjectPlace,
 } from '../data/profile'
+import { handset, useHandset } from '../engine/handset'
+import { HANDSET, handsetVh } from '../film/handset'
 import { useJourney, type SegmentId } from '../film/journey'
 import { mapClock } from '../film/sun'
 import type { Hour } from '../world/Hour'
@@ -106,10 +108,10 @@ function WorldCaption({
 }) {
   const project = projectAt(place)
   const local = useJourney((s) => (s.segment === place ? s.local : -1))
-  // The waterfall has nothing to build; its caption makes way before the camera dives
+  // The waterfall has nothing to build; its caption makes way before the camera comes down to the phone
   const site = place === 'worldRoblox' ? null : place
-  const inWorld = local >= 0.03 && local <= (site ? 0.94 : 0.74)
-  const isInfo = local >= (site ? BUILD_WINDOW[site][1] + 0.05 : 0.4)
+  const inWorld = local >= (site ? 0.03 : 0.043) && local <= (site ? 0.94 : 0.97)
+  const isInfo = local >= (site ? BUILD_WINDOW[site][1] + 0.05 : 0.57)
   const progress = site ? buildProgress(site, Math.max(0, local)) : 0
   const stage = stageAt(progress)
   const layer = project.layers?.[stage]
@@ -184,6 +186,40 @@ function FootCaption({ on, children }: { on: boolean; children: ReactNode }) {
         {children}
       </section>
     </>
+  )
+}
+
+/** Beside the row of phones at the pool: what the one in front is about, and the way to all the others */
+function AllProjectsCaption({ onOpenProjects }: Pick<CaptionsProps, 'onOpenProjects'>) {
+  const shown = useHandset()
+  const s = useJourney((j) => (j.segment === 'allProjects' ? handsetVh(j.progress) : -1))
+  const project = PROFILE.projects[shown]
+  const words = project.title.split(' ')
+  return (
+    <FootCaption on={s > HANDSET.near[1] - 12 && s < HANDSET.away[0] + 4}>
+      <div className="foot__words foot__words--phone" key={project.id} aria-live="polite">
+        <p className="clear-eyebrow">{project.kind}</p>
+        <h2 className="foot__title">
+          {words.slice(0, -1).join(' ')} <span className="text-blue">{words.at(-1)}</span>
+        </h2>
+        <p className="roomy">{project.summary}</p>
+        <div className="btn-row">
+          {project.demo && (
+            <a href={project.demo} target="_blank" rel="noopener noreferrer" className="btn btn--primary">
+              Live Demo <ExternalLink size={15} />
+            </a>
+          )}
+          <button type="button" className={`btn ${project.demo ? 'btn--ghost' : 'btn--primary'}`} onClick={() => onOpenProjects(project.id)}>
+            Detail &amp; Galeri
+          </button>
+        </div>
+      </div>
+      <div className="foot__row" role="group" aria-label="Semua proyek">
+        {PROFILE.projects.map((p, i) => (
+          <button key={p.id} type="button" aria-label={p.title} aria-current={i === shown ? 'true' : undefined} onClick={() => handset.show(i)} />
+        ))}
+      </div>
+    </FootCaption>
   )
 }
 
@@ -484,6 +520,7 @@ export function Captions({ onJump, onOpenProjects, onOpenCertificate, onToast }:
       <RouteMapCaption />
       <WorldCaption place="kelok9" onOpenProjects={onOpenProjects} />
       <WorldCaption place="worldRoblox" onOpenProjects={onOpenProjects} />
+      <AllProjectsCaption onOpenProjects={onOpenProjects} />
       <BridgeCaption onOpenProjects={onOpenProjects} />
       <BoyolaliCaption onOpenCertificate={onOpenCertificate} />
       <RoomAboutCaption onOpenCertificate={onOpenCertificate} />

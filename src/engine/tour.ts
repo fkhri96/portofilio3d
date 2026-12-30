@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import * as THREE from 'three'
 import type { TourPlace } from '../film/tours'
 import { lookAround } from './lookAround'
+import { shortWay, swing, type Orbit } from './orbit'
 
 const { clamp, degToRad, euclideanModulo, lerp, smootherstep } = THREE.MathUtils
 
@@ -103,8 +104,6 @@ const THERE = 1.7
 const BACK = 1.3
 const FOV = 46
 
-const wrap = (a: number) => euclideanModulo(a + Math.PI, Math.PI * 2) - Math.PI
-
 /** Takes the camera of a place off the path of the journey, round its building and back */
 export class TourCamera {
   /** 0 on the journey, 1 at the building */
@@ -112,12 +111,9 @@ export class TourCamera {
   private shown: TourView | null = null
   /** Which way it turns by itself */
   private drift: 1 | -1 = 1
-  private readonly now = { side: 0, lift: 0, away: 1, at: new THREE.Vector3() }
-  private readonly goal = { side: 0, lift: 0, away: 1, at: new THREE.Vector3() }
+  private readonly now: Orbit = { side: 0, lift: 0, away: 1, at: new THREE.Vector3() }
+  private readonly goal: Orbit = { side: 0, lift: 0, away: 1, at: new THREE.Vector3() }
   private readonly arm = new THREE.Vector3()
-  private readonly turn = new THREE.Quaternion()
-  private readonly before = new THREE.Quaternion()
-  private readonly look = new THREE.Matrix4()
 
   constructor(private readonly plan: TourPlan) {}
 
@@ -153,7 +149,7 @@ export class TourCamera {
       if (this.way === 0) {
         now.at.copy(goal.at)
         Object.assign(now, { side: goal.side, lift: goal.lift, away: goal.away })
-      } else now.side = goal.side + wrap(now.side - goal.side)
+      } else now.side = goal.side + shortWay(now.side - goal.side)
       this.shown = view
     }
     if (stop === null) this.shown = null
@@ -193,20 +189,7 @@ export class TourCamera {
     now.away += (Math.min(goal.away * narrow, this.room(now.side, now.lift)) - now.away) * follow
     now.at.lerp(goal.at, follow)
 
-    // Both ends as angles round the building, so that the way between them leads round it and not through it
-    this.arm.subVectors(camera.position, now.at)
-    const away = this.arm.length()
-    const lift = Math.asin(clamp(this.arm.y / away, -1, 1))
-    const side = now.side + wrap(Math.atan2(this.arm.x, this.arm.z) - now.side)
-    // It rises before it goes round, over what stands between, and comes down last on the way back
-    const up = 1 - (1 - e) ** 3
-    const over = Math.min(0.3, Math.abs(now.side - side) * 0.16) * Math.sin(Math.PI * Math.sqrt(e))
-    this.place(lerp(side, now.side, e * e), lerp(lift, now.lift, up) + over, Math.exp(lerp(Math.log(away), Math.log(now.away), lerp(up, e, 0.5))))
-
-    this.before.copy(camera.quaternion)
-    camera.position.copy(this.arm).add(now.at)
-    this.look.lookAt(camera.position, now.at, THREE.Object3D.DEFAULT_UP)
-    camera.quaternion.copy(this.before.slerp(this.turn.setFromRotationMatrix(this.look), e))
+    swing(camera, now, e, this.arm)
     camera.fov = lerp(camera.fov, isPortrait ? FOV + 14 : FOV, e)
     const w = window.innerWidth
     const h = window.innerHeight
@@ -215,10 +198,6 @@ export class TourCamera {
     camera.setViewOffset(w, h, lerp(v?.enabled ? v.offsetX : 0, x, e), lerp(v?.enabled ? v.offsetY : 0, y, e), w, h)
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
-  }
-
-  private place(side: number, lift: number, away: number) {
-    this.arm.set(Math.cos(lift) * Math.sin(side), Math.sin(lift), Math.cos(lift) * Math.cos(side)).multiplyScalar(away)
   }
 
   /** Lowest view on this side, rising well before the slope is reached */
