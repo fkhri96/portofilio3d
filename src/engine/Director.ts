@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { passageAt } from '../film/crossings'
 import { ENTRY, through } from '../film/entry'
 import { lookAround } from './lookAround'
+import { tour } from './tour'
 import { EXIT } from '../film/exit'
 import { segmentRange, TOTAL_VH } from '../film/journey'
 import { placeSpots, spotUnder, type Spot } from '../film/spots'
@@ -49,6 +50,8 @@ export class Director {
   private rafId = 0
   private lastTime = 0
   private lastVh = 0
+  private tourVh = 0
+  private cleared = 0
   /** The place drawn last and the camera it was seen with */
   private view: { place: string; camera: THREE.PerspectiveCamera }
   private elapsed = 0
@@ -240,7 +243,7 @@ export class Director {
 
   /** The thing at a point of the window that can be clicked */
   spotAt(x: number, y: number): Spot | null {
-    return lookAround.free > 0.5 ? spotUnder(this.view.place, this.view.camera, this.lastVh, x, y) : null
+    return lookAround.free > 0.5 && !tour.current ? spotUnder(this.view.place, this.view.camera, this.lastVh, x, y) : null
   }
 
   toggleLamp() {
@@ -437,11 +440,17 @@ export class Director {
       const passage = passageAt(p)
       lookAround.update(dt, Math.abs(vh - this.lastVh), this.roomToLook(vh) * (1 - (passage?.amount ?? 0)))
       this.lastVh = vh
+      // Whoever drags the scroll bar away from a building has had enough of it
+      if (!tour.current) this.tourVh = vh
+      else if (Math.abs(vh - this.tourVh) > 8) tour.close()
       show(p, dt, window.innerWidth <= window.innerHeight)
       placeSpots(this.view.place, this.view.camera, vh, lookAround.free > 0.5)
-      if (passage) {
+      // The cloud between two places clears for a building that is being explained
+      this.cleared = THREE.MathUtils.clamp(this.cleared + (tour.current ? dt : -dt) / 0.9, 0, 1)
+      const cloud = (passage?.amount ?? 0) * (1 - this.cleared)
+      if (passage && cloud > 0) {
         const { before, after, fall } = passage.crossing
-        this.clouds.draw(this.renderer, passage.amount, passage.passed, before, after, this.elapsed, fall)
+        this.clouds.draw(this.renderer, cloud, passage.passed, before, after, this.elapsed, fall)
       }
     }
 

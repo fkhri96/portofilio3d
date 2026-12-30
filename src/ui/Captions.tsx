@@ -6,6 +6,7 @@ import {
   ExternalLink,
   Github,
   MessageCircle,
+  Rotate3d,
 } from 'lucide-react'
 import { useState } from 'react'
 import {
@@ -16,8 +17,10 @@ import {
   whatsappUrl,
   type ProjectPlace,
 } from '../data/profile'
+import { tour } from '../engine/tour'
 import { useJourney, type SegmentId } from '../film/journey'
 import { mapClock } from '../film/sun'
+import type { TourPlace } from '../film/tours'
 import type { Hour } from '../world/Hour'
 import { HOURS } from '../world/hours'
 
@@ -80,6 +83,23 @@ function StageBars({ progress }: { progress: number }) {
   )
 }
 
+/** What the building has come to. A click has that part explained on the building itself. */
+function StageNow({ place, stage, title, lines }: { place: TourPlace; stage: number; title: string; lines: readonly string[] }) {
+  return (
+    <button type="button" className="stage-now stage-now--leads" onClick={() => tour.open(place, stage)}>
+      <strong>
+        {title}
+        <em>
+          <Rotate3d size={16} aria-hidden="true" /> Tur 3D
+        </em>
+      </strong>
+      {lines.map((line) => (
+        <span key={line}>{line}</span>
+      ))}
+    </button>
+  )
+}
+
 const STAGE_NAMES = ['Desain UI', 'Database', 'Backend', 'Frontend', 'Deploy'] as const
 
 const PLACE_NAMES: Record<ProjectPlace, string> = {
@@ -127,13 +147,7 @@ function WorldCaption({
             <p className="clear-kind">{project.kind}</p>
             <p className="clear-text">{project.summary}</p>
             {site && <StageBars progress={progress} />}
-            {site && layer && (
-              <div className="stage-now" key={stage}>
-                <strong>{STAGE_NAMES[stage]}</strong>
-                <p>{layer.name}</p>
-                <p>{layer.text}</p>
-              </div>
-            )}
+            {site && layer && <StageNow key={stage} place={site} stage={stage} title={STAGE_NAMES[stage]} lines={[layer.name, layer.text]} />}
           </>
         ) : (
           <div className="clear-story">
@@ -152,8 +166,11 @@ function WorldCaption({
                   Live Demo <ExternalLink size={15} />
                 </a>
               )}
+              <button type="button" className="btn btn--ghost" onClick={() => tour.open(place, 0)}>
+                <Rotate3d size={16} aria-hidden="true" /> Tur 3D
+              </button>
               {project.repo && (
-                <a href={project.repo} target="_blank" rel="noopener noreferrer" className="btn btn--ghost">
+                <a href={project.repo} target="_blank" rel="noopener noreferrer" className="btn btn--ghost btn--repo">
                   <Github size={15} /> Source Code
                 </a>
               )}
@@ -293,10 +310,7 @@ function BoyolaliCaption({ onOpenCertificate }: Pick<CaptionsProps, 'onOpenCerti
             <h2 className="clear-title clear-title--md">Lahir di Bekasi, darah Padang, tumbuh di Boyolali</h2>
             <p className="clear-text">{PROFILE.identity.aboutParagraphs[0]}</p>
             <StageBars progress={progress} />
-            <div className="stage-now" key={stage}>
-              <strong>{now.title}</strong>
-              <p>{now.detail}</p>
-            </div>
+            <StageNow key={stage} place="boyolali" stage={stage} title={now.title} lines={[now.detail]} />
           </>
         ) : (
           <>

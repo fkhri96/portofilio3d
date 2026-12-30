@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { lookAround, type LookPlace } from '../engine/lookAround'
+import { calm, TourCamera, type TourPlan } from '../engine/tour'
 import { getMaterials } from '../engine/materials'
 import { callOuts, STAGES } from '../film/buildStages'
 import {
@@ -48,6 +49,12 @@ export interface Lightmap {
 /** `[highest piece, from, to]` in construction time; a negative time leaves that height out */
 export type BandSpec = readonly [number, number, number]
 
+/**
+ * What a part of a place is called, tied to a point in the Blender file's axes. -1 puts the text on the left. 0 is for
+ * a tower: x is the distance from its middle, and the name stays on the edge the visitor sees at the right.
+ */
+type Name = readonly [string, readonly [number, number, number], (1 | -1 | 0)?]
+
 /** A building that assembles itself while the visitor scrolls through part of the segment */
 export interface BuildPlan {
   /** Share of the segment in which it is built; may start before the segment does */
@@ -64,8 +71,8 @@ export interface BuildPlan {
   drawing: readonly { owners: readonly string[]; mode: 'edges' | 'contour'; step: number }[]
   /** How far pieces fly, relative to a single house */
   reach?: number
-  /** What each stage stands for, tied to a point in the Blender file's axes; -1 puts the text on the left */
-  labels?: readonly (readonly [string, readonly [number, number, number], (1 | -1)?])[]
+  /** What each stage stands for */
+  labels?: readonly Name[]
 }
 
 interface Build {
@@ -78,6 +85,12 @@ interface Build {
 
 export interface WorldFiles {
   builds?: readonly BuildPlan[]
+  /** Names in a place that has no building to go up */
+  names?: readonly Name[]
+  /** Share of the segment at which the names have gone, before the camera leaves the place */
+  namesUntil?: number
+  /** How the place is explained; a click on a name leads there */
+  tour?: TourPlan
   model: string
   /** `{ species: [x, y, z, turn, scale, share of sun, share of sky, ...] }` in Three.js axes */
   trees: string
@@ -144,6 +157,12 @@ export abstract class BakedWorld {
   private readonly side = new THREE.Vector3()
   private lastFrame = -1
   private readonly builds: Build[] = []
+  private readonly guide: TourCamera | null
+  private readonly toRight = new THREE.Vector3()
+  private readonly middle = new THREE.Vector3()
+  private readonly sides: (1 | -1)[] = []
+  /** What the tour has the building do: from where, up to the end of which stage, and since when */
+  private staged: { stop: number; from: number; time: number } | null = null
 
   constructor(
     protected readonly files: WorldFiles,
@@ -151,6 +170,7 @@ export abstract class BakedWorld {
     protected readonly isMobile: boolean,
   ) {
     const { shots } = files
+    this.guide = files.tour ? new TourCamera(files.tour) : null
     this.camera = new THREE.PerspectiveCamera(shots[0].fov, window.innerWidth / window.innerHeight, 0.5, 4200)
     this.posCurve = new THREE.CatmullRomCurve3(shots.map((s) => s.pos), false, 'centripetal')
     this.lookCurve = new THREE.CatmullRomCurve3(shots.map((s) => s.look), false, 'centripetal')
@@ -399,36 +419,81 @@ export abstract class BakedWorld {
 
   private readonly spot = new THREE.Vector3()
 
-  private updateBuildings(t: number, damp: number) {
+  /** While a stage is explained the building goes back to where that stage begins, and builds it */
+  private stagedProgress(b: Build, dt: number): number | null {
+    const stop = this.guide?.stop ?? null
+    if (stop === null || !b.plan.labels) {
+      if (b.plan.labels) this.staged = null
+      return null
+    }
+    if (this.staged?.stop !== stop) this.staged = { stop, from: b.progress, time: 0 }
+    const { start, end } = STAGES[Math.min(stop, STAGES.length - 1)]
+    if (calm) return end
+    const { smoothstep, lerp } = THREE.MathUtils
+    this.staged.time += dt
+    const undone = smoothstep(this.staged.time, 0.2, 1.3)
+    const done = smoothstep(this.staged.time, 1.4, 4)
+    return done > 0 ? lerp(start, end, done) : lerp(this.staged.from, start, undone)
+  }
+
+  private updateBuildings(t: number, damp: number, dt: number) {
     let named = false
     for (const b of this.builds) {
       const [from, to] = b.plan.during
       const goal = THREE.MathUtils.clamp((t - from) / (to - from), 0, 1)
-      b.progress += (goal - b.progress) * damp
-      if (Math.abs(goal - b.progress) < 5e-4) b.progress = goal
+      const staged = this.stagedProgress(b, dt)
+      b.progress = staged ?? b.progress + (goal - b.progress) * damp
+      if (staged === null && Math.abs(goal - b.progress) < 5e-4) b.progress = goal
       b.uniforms.uBuild.value = b.progress
       if (b.drawing) b.drawing.visible = b.progress < 0.99
       for (const c of b.cores) c.mesh.visible = b.progress < c.until
       if (b.plan.labels) {
-        this.placeLabels(b, t)
+        this.placeNames(b.plan.labels, t, (i) => THREE.MathUtils.smoothstep(b.progress, STAGES[i].start + 0.03, STAGES[i].start + 0.07))
         named = true
       }
     }
+    if (!named && this.files.names) {
+      this.placeNames(this.files.names, t, () => 1)
+      named = true
+    }
     if (!named) callOuts.list = []
+    callOuts.tour = named && this.files.tour ? this.files.tour.place : null
     callOuts.stamp++
   }
 
-  private placeLabels(b: Build, t: number) {
+  /** @param shown how far the name of each stage has come up, 0 to 1 */
+  private placeNames(names: readonly Name[], t: number, shown: (i: number) => number) {
     const w = window.innerWidth
     const h = window.innerHeight
-    const gone = 1 - THREE.MathUtils.smoothstep(t, b.plan.during[1] + 0.06, b.plan.during[1] + 0.13)
-    const arrived = THREE.MathUtils.smoothstep(t, 0.03, 0.07)
-    callOuts.list = b.plan.labels!.map(([text, [x, y, z], side = 1], i) => {
-      const s = STAGES[i]
-      this.spot.set(x, z, -y).project(this.camera)
+    const { smoothstep } = THREE.MathUtils
+    const until = this.files.namesUntil ?? 0.92
+    const here = this.guide?.on ? 1 : smoothstep(t, 0.03, 0.07) * (1 - smoothstep(t, until - 0.05, until))
+    const touring = this.guide?.on ? this.guide : null
+    const right = this.toRight.setFromMatrixColumn(this.camera.matrixWorld, 0).setY(0).normalize()
+    const middle = this.middle.set(0, 0, 0)
+    for (const [, [x, y, z]] of names) middle.add(this.spot.set(x, z, -y).divideScalar(names.length))
+    const middleX = this.spot.copy(middle).project(this.camera).x
+    callOuts.list = names.map(([text, [x, y, z], beside = 1], i) => {
+      if (beside === 0) this.spot.set(right.x * x, z, right.z * x)
+      else this.spot.set(x, z, -y)
+      let side: 1 | -1 = beside === 0 ? 1 : beside
+      let opacity = here * (touring ? 1 : shown(i))
+      if (touring && beside !== 0) {
+        // Seen from anywhere: a name on the far side steps back
+        const { from } = touring
+        const depth = ((this.spot.x - middle.x) * from.x + (this.spot.z - middle.z) * from.z) / Math.hypot(from.x, from.z)
+        const wide = Math.hypot(this.spot.x - middle.x, this.spot.z - middle.z)
+        if (touring.stop !== i && !this.files.tour?.side) opacity *= THREE.MathUtils.lerp(1, 0.32, smoothstep(-depth / Math.max(wide, 3), 0.15, 0.6))
+      }
+      this.spot.project(this.camera)
+      if (touring && beside !== 0) {
+        // The word goes outwards, and changes over only when its point is clearly on the other side
+        const off = this.spot.x - middleX
+        side = Math.abs(off) < 0.04 ? (this.sides[i] ?? 1) : off > 0 ? 1 : -1
+        this.sides[i] = side
+      }
       const inside = this.spot.z < 1 && Math.abs(this.spot.x) < 0.97 && Math.abs(this.spot.y) < 0.9
-      const shown = THREE.MathUtils.smoothstep(b.progress, s.start + 0.03, s.start + 0.07)
-      return { text, side, x: (this.spot.x * 0.5 + 0.5) * w, y: (0.5 - this.spot.y * 0.5) * h, opacity: inside ? shown * gone * arrived : 0 }
+      return { text, side, x: (this.spot.x * 0.5 + 0.5) * w, y: (0.5 - this.spot.y * 0.5) * h, opacity: inside ? opacity : 0 }
     })
   }
 
@@ -562,8 +627,9 @@ export abstract class BakedWorld {
     else cam.setViewOffset(w, h, w * this.captionShift * ease, 0, w, h)
     cam.updateProjectionMatrix()
     lookAround.apply(cam, this.look)
+    this.guide?.apply(cam, dt, isPortrait)
     cam.updateMatrixWorld()
     this.follow(elapsed)
-    this.updateBuildings(t, damp)
+    this.updateBuildings(t, damp, dt)
   }
 }

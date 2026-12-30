@@ -3,7 +3,9 @@ import { Component, useCallback, useEffect, useRef, useState, type ReactNode } f
 import { PROFILE, type CertificateItem } from './data/profile'
 import { Director } from './engine/Director'
 import { trackLoading } from './engine/loading'
+import { tour, useTour } from './engine/tour'
 import { TOTAL_VH, journey, musicBus, progressOf, type SegmentId } from './film/journey'
+import { buildProgress, stageAt } from './film/buildStages'
 import type { Spot } from './film/spots'
 import { BuildLabels } from './ui/BuildLabels'
 import { Captions } from './ui/Captions'
@@ -13,6 +15,7 @@ import { Loader } from './ui/Loader'
 import { Nav } from './ui/Nav'
 import { ProjectDrawer } from './ui/ProjectDrawer'
 import { LookHint, Spots } from './ui/Spots'
+import { TourPanel } from './ui/TourPanel'
 import { OPENING_MS, playOpening } from './ui/opening'
 import { useLookAround } from './ui/useLookAround'
 
@@ -130,19 +133,24 @@ export default function App() {
     }
   }, [])
 
-  // Pause background 3D scroll behind the loader and while the project drawer or a certificate is open
+  const touring = useTour() !== null
+
+  // The journey waits behind the loader, the project drawer, a certificate, and a building that is being explained
   useEffect(() => {
-    if (drawerOpen || certificate || stage === 'loading') {
-      lenisRef.current?.stop()
-      document.body.style.overflow = 'hidden'
-    } else {
-      lenisRef.current?.start()
-      document.body.style.overflow = ''
-    }
-  }, [drawerOpen, certificate, stage])
+    const behind = drawerOpen || certificate !== null || stage === 'loading'
+    if (behind || touring) lenisRef.current?.stop()
+    else lenisRef.current?.start()
+    // On a tour only for fingers: elsewhere the page would jump sideways as its scroll bar goes
+    document.body.style.overflow = behind || (touring && window.matchMedia('(pointer: coarse)').matches) ? 'hidden' : ''
+    document.documentElement.classList.toggle('is-touring', touring)
+  }, [drawerOpen, certificate, stage, touring])
 
   /** Goes along the page to a share of it; longer ways start and end gently, so that what lies between can be seen */
   const travel = useCallback((progress: number, seconds: number) => {
+    if (tour.current) {
+      tour.close()
+      lenisRef.current?.start()
+    }
     const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight)
     const y = progress * maxScroll
     if (!lenisRef.current) return window.scrollTo({ top: y, behavior: 'smooth' })
@@ -185,17 +193,22 @@ export default function App() {
   /** What happens when something in one of the places is clicked */
   const handleSpot = useCallback(
     ({ does }: Spot) => {
-      if ('project' in does) openProjects(does.project)
+      if ('tour' in does) {
+        // A building that is still going up is explained from the stage it has come to, a finished one from the start
+        const { local } = journey.get()
+        const progress = does.tour === 'worldRoblox' ? 1 : buildProgress(does.tour, local)
+        tour.open(does.tour, progress < 1 ? stageAt(progress) : 0)
+      }
       else if ('certificate' in does) openCertificate(does.certificate)
       else if ('link' in does) window.open(does.link, '_blank', 'noopener,noreferrer')
       else if ('go' in does) travel(progressOf(does.go, does.local), does.seconds)
       else if (does.toggle === 'lamp') directorRef.current?.toggleLamp()
       else musicBus.set({ panelOpen: !musicBus.get().panelOpen })
     },
-    [openProjects, openCertificate, travel],
+    [openCertificate, travel],
   )
   const explorable = stage === 'open' && !drawerOpen && !certificate && !webglError
-  useLookAround(directorRef, explorable, handleSpot)
+  useLookAround(directorRef, explorable, touring, handleSpot)
 
   return (
     <AppErrorBoundary>
@@ -226,8 +239,9 @@ export default function App() {
         />
       </main>
 
-      <Spots enabled={explorable} onUse={handleSpot} />
-      <LookHint enabled={explorable} />
+      <Spots enabled={explorable && !touring} onUse={handleSpot} />
+      <LookHint enabled={explorable} touring={touring} />
+      <TourPanel onOpenProject={openProjects} />
 
       <GramofonHud />
 

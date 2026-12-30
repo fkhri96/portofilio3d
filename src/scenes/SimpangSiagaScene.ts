@@ -96,6 +96,21 @@ export class SimpangSiagaScene extends BakedWorld {
           },
         ],
         owner: /^S_[a-z_]+$/,
+        // Round the horses; the big trees of the roadside stand close in the north-west
+        tour: {
+          place: 'worldAi',
+          reach: [11, 36],
+          upright: 1.45,
+          lift: [6, 62],
+          tight: [[205, 265, 28, 15], [265, 330, 8, 17], [70, 135, 8, 25]],
+          views: [
+            { at: [3.5, 5.4, -1], side: 10, lift: 20, away: 28 },
+            { at: [1.5, 4.4, 0], side: -24, lift: 11, away: 25 },
+            { at: [6, 5.4, 0], side: 40, lift: 10, away: 24 },
+            { at: [7, 6, -0.5], side: 82, lift: 11, away: 23 },
+            { at: [3.5, 4.6, -1], side: 22, lift: 34, away: 30 },
+          ],
+        },
         minHeight: 1.5,
       },
       renderer,

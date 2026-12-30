@@ -41,6 +41,30 @@ export class BaburaiScene extends BakedWorld {
         },
         vertexBaked: new Set(['B_kanopi', 'B_rambat', 'B_pisang', 'B_batang']),
         owner: /^B_[a-z]+$/,
+        names: [
+          ['Map', [4.4, 0.4, 11.6]],
+          ['Air terjun', [1.2, -1, 8.6]],
+          ['Gudang Supri', [5.4, -4.6, 1.3]],
+          ['Bengkel Garo', [-4.8, -1.4, 3.1], -1],
+        ],
+        namesUntil: 0.66,
+        // In front of the cliff, over the pool
+        tour: {
+          place: 'worldRoblox',
+          reach: [10, 26],
+          upright: 1.2,
+          lift: [8, 46],
+          side: [-42, 40],
+          tight: [[28, 60, 12, 12]],
+          // The tree on the left bank
+          over: [[-38, -17, 24]],
+          views: [
+            { at: [0, 7, 3], side: 4, lift: 26, away: 25 },
+            { at: [0, 6, 0], side: 6, lift: 9, away: 17 },
+            { at: [2.5, 3, 4], side: 26, lift: 14, away: 15 },
+            { at: [-2.2, 3.4, 2.4], side: -30, lift: 33, away: 14 },
+          ],
+        },
         minHeight: 1.1,
       },
       renderer,

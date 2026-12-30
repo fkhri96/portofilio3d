@@ -1,4 +1,5 @@
 import type { SegmentId } from './journey'
+import type { TourPlace } from './tours'
 
 /** Five passages of one building, as shares of its construction time */
 export const STAGES = [
@@ -42,4 +43,9 @@ export interface CallOut {
   side: 1 | -1
   opacity: number
 }
-export const callOuts: { list: CallOut[]; stamp: number } = { list: [], stamp: 0 }
+export const callOuts: {
+  list: CallOut[]
+  stamp: number
+  /** The tour a click on one of them opens, at the stop of the same number; none for names that only point */
+  tour: TourPlace | null
+} = { list: [], stamp: 0, tour: null }

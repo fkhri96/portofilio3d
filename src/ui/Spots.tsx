@@ -1,11 +1,10 @@
-import { Move } from 'lucide-react'
+import { MousePointerClick, Move } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { lookAround } from '../engine/lookAround'
+import { tour } from '../engine/tour'
 import { SPOTS, spotView, type Spot } from '../film/spots'
 import { visitorDevice } from '../scenes/room/device'
-
-/** Copy and controls that lie over the picture; no marker shows through them */
-const COVERS = '.cap.is-on, .cave-hud.is-on .cave-hud__pill, .nav__bar, .nav__mobile'
+import { watchCovers } from './covers'
 
 interface SpotsProps {
   enabled: boolean
@@ -18,27 +17,21 @@ export function Spots({ enabled, onUse }: SpotsProps) {
 
   useEffect(() => {
     const nodes = Array.from(root.current?.children ?? []) as HTMLButtonElement[]
+    const covers = watchCovers()
     let raf = 0
-    let covers: DOMRect[] = []
-    let looked = 0
-    let device = visitorDevice()
     const draw = (now: number) => {
       raf = requestAnimationFrame(draw)
-      if (now - looked > 220) {
-        looked = now
-        covers = [...document.querySelectorAll(COVERS)].map((n) => n.getBoundingClientRect())
-        device = visitorDevice()
-      }
+      const covered = covers(now)
+      const device = visitorDevice()
       SPOTS.forEach((spot, i) => {
         const node = nodes[i]
         const p = enabled ? spotView.seen.get(spot.id) : undefined
-        const free = p && !covers.some((r) => p.x > r.left - 20 && p.x < r.right + 20 && p.y > r.top - 20 && p.y < r.bottom + 20)
+        const free = p && !covered.some((r) => p.x > r.left - 20 && p.x < r.right + 20 && p.y > r.top - 20 && p.y < r.bottom + 20)
         const state = !p || !free ? 'off' : spotView.hot === spot.id ? 'hot' : 'on'
         const elsewhere = spot.door !== undefined && spot.door !== device
         if (node.dataset.state !== state) node.dataset.state = state
         // One way in is enough for the keyboard
         node.tabIndex = state === 'off' || elsewhere ? -1 : 0
-        if (spot.door) node.classList.toggle('spot--quiet', elsewhere)
         if (!p) return
         node.dataset.side = p.x > window.innerWidth - 230 ? 'left' : 'right'
         node.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0)`
@@ -54,13 +47,12 @@ export function Spots({ enabled, onUse }: SpotsProps) {
         <button
           key={spot.id}
           type="button"
-          className={`spot ${spot.quiet ? 'spot--quiet' : ''}`}
+          className="spot"
           data-state="off"
           tabIndex={-1}
           aria-label={spot.hint ? `${spot.label}: ${spot.hint}` : spot.label}
           onClick={() => onUse(spot)}
         >
-          <i aria-hidden="true" />
           <span>
             <b>{spot.label}</b>
             {spot.hint && <small>{spot.hint}</small>}
@@ -71,21 +63,44 @@ export function Spots({ enabled, onUse }: SpotsProps) {
   )
 }
 
-/** Tells once that the picture can be dragged, and offers the way back to whoever has turned far away */
-export function LookHint({ enabled }: { enabled: boolean }) {
-  const [shown, setShown] = useState<'hint' | 'back' | null>(null)
+/** For a mouse, and for a finger */
+const HINTS = {
+  hint: ['Tahan lalu geser untuk melihat sekeliling', 'Geser ke samping untuk melihat sekeliling'],
+  names: ['Klik nama di bangunannya untuk tur 3D', 'Ketuk nama di bangunannya untuk tur 3D'],
+  turn: ['Tahan lalu geser untuk memutar, roda mouse untuk mendekat', 'Geser untuk memutar, cubit untuk mendekat'],
+} as const
+
+/** Tells once what the picture can do, and offers the way back to whoever has turned far away */
+export function LookHint({ enabled, touring }: { enabled: boolean; touring: boolean }) {
+  const [shown, setShown] = useState<keyof typeof HINTS | 'back' | null>(null)
+  // The words stay while the hint fades out
+  const last = useRef<keyof typeof HINTS | 'back'>('hint')
+  if (shown) last.current = shown
+  const words = last.current
   const known = useRef(false)
+  const toured = useRef(false)
 
   useEffect(() => {
     if (!enabled) return setShown(null)
     let ready = 0
     let told = 0
+    let named = 0
+    let turns = 0
     const root = document.documentElement
     const timer = window.setInterval(() => {
+      if (touring) {
+        toured.current = true
+        // Once the camera has arrived
+        return setShown(!tour.turned && ++turns > 18 && turns < 75 ? 'turn' : null)
+      }
       // The copy belongs to the view of the journey; whoever looks elsewhere has the picture to themselves
       root.classList.toggle('is-away', lookAround.away > (root.classList.contains('is-away') ? 0.12 : 0.22))
       if (lookAround.held && lookAround.away > 0.05) known.current = true
       if (lookAround.free > 0.9 && lookAround.away > 0.9) return setShown('back')
+      if (lookAround.free > 0.9 && !toured.current && document.querySelector('.callout:enabled') && named < 75) {
+        named++
+        return setShown('names')
+      }
       if (lookAround.free > 0.9 && !known.current && told < 80) {
         // Not before the opening has played
         if (++ready > 36) {
@@ -99,19 +114,19 @@ export function LookHint({ enabled }: { enabled: boolean }) {
       window.clearInterval(timer)
       root.classList.remove('is-away')
     }
-  }, [enabled])
+  }, [enabled, touring])
 
   const touch = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches
   return (
     <div className={`look-hint ${shown ? 'is-on' : ''}`} role="status">
-      {shown === 'back' ? (
-        <button type="button" onClick={() => lookAround.recentre()}>
+      {words === 'back' ? (
+        <button type="button" tabIndex={shown ? 0 : -1} onClick={() => lookAround.recentre()}>
           Kembali ke arah semula
         </button>
       ) : (
         <p>
-          <Move size={17} aria-hidden="true" />
-          {touch ? 'Geser ke samping untuk melihat sekeliling' : 'Tahan lalu geser untuk melihat sekeliling'}
+          {words === 'names' ? <MousePointerClick size={17} aria-hidden="true" /> : <Move size={17} aria-hidden="true" />}
+          {HINTS[words][touch ? 1 : 0]}
         </p>
       )}
     </div>

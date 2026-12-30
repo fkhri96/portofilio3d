@@ -62,6 +62,21 @@ export class BoyolaliComplexScene extends BakedWorld {
           },
         ],
         owner: /^(B_[a-z_]+|Sapi_Badan|Sapi_Detail)$/,
+        // Round the statue: from its back to the flank, the bell and the face
+        tour: {
+          place: 'worldWeb',
+          reach: [13, 40],
+          upright: 1.5,
+          lift: [4, 62],
+          tight: [[85, 285, 8, 21]],
+          views: [
+            { at: [-0.5, 7.4, 0], side: -38, lift: 22, away: 30 },
+            { at: [-2.5, 5.6, 1], side: -52, lift: 10, away: 25 },
+            { at: [0.5, 7.4, 0], side: -8, lift: 11, away: 30 },
+            { at: [1.5, 7.8, 0], side: 34, lift: 9, away: 28 },
+            { at: [0.5, 7.4, 0], side: 62, lift: 20, away: 31 },
+          ],
+        },
         minHeight: 1.4,
       },
       renderer,

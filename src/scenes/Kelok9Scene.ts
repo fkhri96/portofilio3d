@@ -77,6 +77,21 @@ export class Kelok9Scene extends BakedWorld {
           },
         ],
         owner: /^K_[a-z]+$/,
+        // Above the bends of the road, wide enough to see how they wind; the east slope of the valley is climbed over
+        tour: {
+          place: 'kelok9',
+          reach: [85, 265],
+          upright: 1.15,
+          lift: [13, 80],
+          over: [[32, 142, 48]],
+          views: [
+            { at: [50, 22, 45], side: -20, lift: 27, away: 215 },
+            { at: [42, 18, 88], side: -44, lift: 22, away: 165 },
+            { at: [34, 26, 98], side: -14, lift: 16, away: 150 },
+            { at: [62, 24, 0], side: -132, lift: 20, away: 165 },
+            { at: [52, 20, 48], side: -155, lift: 33, away: 228 },
+          ],
+        },
         minHeight: -7,
       },
       renderer,

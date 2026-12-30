@@ -1,16 +1,17 @@
 import * as THREE from 'three'
-import { PROFILE, projectAt } from '../data/profile'
+import { PROFILE, projectAt, type ProjectPlace } from '../data/profile'
 import { CAVE_LENGTH, GATE_FIRST, GATE_STEP } from '../scenes/caveLayout'
 import type { Device } from '../scenes/room/device'
 import { ENTRY } from './entry'
 import { EXIT } from './exit'
 import { segmentRange, TOTAL_VH, type SegmentId } from './journey'
+import type { TourPlace } from './tours'
 
 /** The scenes of the director that hold something to click */
-export type SpotPlace = 'room' | 'kompleks' | 'simpang' | 'kelok9' | 'waterfall' | 'cave' | 'jamGadang'
+export type SpotPlace = 'room' | 'kompleks' | 'simpang' | 'waterfall' | 'cave' | 'jamGadang'
 
 export type SpotAction =
-  | { project: string }
+  | { tour: TourPlace }
   | { certificate: string }
   | { link: string }
   /** Travels along the page to a share of a segment, in so many seconds */
@@ -24,13 +25,11 @@ export interface Spot {
   label: string
   /** What a click does, when the label does not say it */
   hint?: string
-  /** Where its marker stands */
+  /** Where its name appears when the pointer or the keyboard gets there */
   at: THREE.Vector3
-  /** The thing itself; without one only the marker can be clicked */
-  box?: THREE.Box3
-  /** No marker, only a name when the pointer or the keyboard gets there */
-  quiet?: boolean
-  /** The display through which visitors with such a device go in; only theirs has a marker */
+  /** What can be clicked */
+  box: THREE.Box3
+  /** The display through which visitors with such a device go in; the keyboard stops only at theirs */
   door?: Device
   /** Stretches of the page in which it can be used, in vh */
   during: readonly (readonly [number, number])[]
@@ -52,7 +51,6 @@ const picture = (left: number, bottom: number, right: number, top: number) => ({
 const HERO = [0, ENTRY.dive[0] - 14] as const
 /** Back in the room, from the first look at the photo wall to the end of the page */
 const ENDING = [EXIT.desk[1] + 24, TOTAL_VH] as const
-const DETAIL = 'Lihat detail dan gambarnya'
 const LAMP = { at: v(1.73, 1.5, 0.3), box: box([1.6, 1.12, -0.13], [2.02, 1.6, 0.43]) }
 const MONITOR = { at: v(0.7, 1.125, 0.32), box: box([0.34, 0.92, 0.26], [1.06, 1.33, 0.34]) }
 
@@ -74,27 +72,21 @@ const DOORS: readonly [Device, { at: THREE.Vector3; box: THREE.Box3 }][] = [
   ['laptop', { at: v(1.56, 1.02, 0.29), box: box([1.38, 0.78, 0.12], [1.74, 1.13, 0.46]) }],
 ]
 
-const project = (place: 'worldWeb' | 'worldAi' | 'kelok9' | 'worldRoblox') => {
-  const p = projectAt(place)
-  return { id: p.id, label: p.title, hint: DETAIL, does: { project: p.id } } as const
-}
+const building = (place: ProjectPlace) => ({ id: `bangunan-${place}`, label: projectAt(place).title, hint: 'Klik untuk tur 3D', does: { tour: place } }) as const
 
 export const SPOTS: readonly Spot[] = [
   ...DOORS.map(([door, where]): Spot => ({ id: `masuk-${door}`, place: 'room', label: 'Masuk ke komputer', ...where, door, during: [HERO], does: { go: 'worldWeb', local: 0.12, seconds: 6.5 } })),
-  { id: 'lampu', place: 'room', label: 'Lampu meja', hint: 'Nyalakan atau matikan', ...LAMP, quiet: true, during: [HERO, ENDING], does: { toggle: 'lamp' } },
+  { id: 'lampu', place: 'room', label: 'Lampu meja', hint: 'Nyalakan atau matikan', ...LAMP, during: [HERO, ENDING], does: { toggle: 'lamp' } },
 
-  { ...project('worldWeb'), place: 'kompleks', at: v(6.5, 7.6, 5.2), box: box([-12.6, 0.4, -6], [12.8, 16, 6.4]), during: [[ENTRY.arrival[1] + 24, along('worldWeb', 0, 0.93)[1]]] },
-  { ...project('worldAi'), place: 'simpang', at: v(9, 6.2, 1.4), box: box([-9.4, 0.8, -6.2], [16, 10.4, 3.8]), during: [along('worldAi', 0.12, 0.92)] },
-  // On the way down one bridge goes out of sight and the next takes its place
-  { ...project('kelok9'), place: 'kelok9', at: v(77, 47, -25), during: [along('kelok9', 0.14, 0.67)] },
-  { ...project('kelok9'), id: 'ael-store-lengkung', place: 'kelok9', at: v(22, 34, 131), during: [along('kelok9', 0.67, 0.93)] },
-  { ...project('worldRoblox'), place: 'waterfall', at: v(0, 7.5, -1.2), box: box([-3.4, 0.2, -3], [3.4, 17, 2.4]), during: [along('worldRoblox', 0.13, 0.7)] },
+  { ...building('worldWeb'), place: 'kompleks', at: v(6.5, 7.6, 5.2), box: box([-12.6, 0.4, -6], [12.8, 16, 6.4]), during: [[ENTRY.arrival[1] + 24, along('worldWeb', 0, 0.93)[1]]] },
+  { ...building('worldAi'), place: 'simpang', at: v(9, 6.2, 1.4), box: box([-9.4, 0.8, -6.2], [16, 10.4, 3.8]), during: [along('worldAi', 0.12, 0.92)] },
+  { ...building('worldRoblox'), place: 'waterfall', at: v(0, 7.5, -1.2), box: box([-3.4, 0.2, -3], [3.4, 17, 2.4]), during: [along('worldRoblox', 0.13, 0.7)] },
 
   ...PROFILE.skillGates.map((gate, i): Spot => {
     const s = GATE_FIRST + i * GATE_STEP
     const at = SLABS[i]
     return {
-      id: `papan-${gate.id}`, place: 'cave', label: gate.title, hint: 'Dekati papannya', quiet: true,
+      id: `papan-${gate.id}`, place: 'cave', label: gate.title, hint: 'Dekati papannya',
       at: v(...at), box: box([at[0] - 1.5, 0.3, at[2] - 1.2], [at[0] + 1.5, 2.6, at[2] + 1.2]),
       during: [along('bridge', 0.1, 0.93)], does: { go: 'bridge', local: (s - 5) / (CAVE_LENGTH - 1.5), seconds: 2.4 },
     }
@@ -102,12 +94,12 @@ export const SPOTS: readonly Spot[] = [
 
   { id: 'jam', place: 'jamGadang', label: 'Keluar lewat jam', at: v(1.9, 19.05, 0), box: box([-2, 17.6, -2], [2, 20.5, 2]), during: [[along('boyolali', 0.52, 1)[0], EXIT.approach[0] + 20]], does: { go: 'roomAbout', local: 0.41, seconds: 8 } },
 
-  { id: 'sertifikat', place: 'room', label: 'Sertifikat SOLID', hint: 'Buka ukuran besar', quiet: true, ...picture(-3.42, 1.35, -2.76, 1.81), during: [HERO, ENDING], does: { certificate: PROFILE.certificates[0].id } },
-  ...PHOTOS.map(([label, go, local, ...at], i): Spot => ({ id: `foto-${i}`, place: 'room', label: `Pergi ke ${label}`, quiet: true, ...picture(...at), during: [HERO, ENDING], does: { go, local, seconds: 2.6 } })),
-  { id: 'potret', place: 'room', label: 'Alhady Fakhri Algayansyah', hint: 'Buka LinkedIn', quiet: true, ...picture(-1.8, 1.31, -1.46, 1.75), during: [HERO, ENDING], does: { link: PROFILE.contacts.linkedin } },
-  { id: 'gramofon', place: 'room', label: 'Gramofon', hint: 'Putar musik', quiet: true, at: v(-2.05, 0.95, 0.3), box: box([-2.3, 0.7, 0], [-1.75, 1.16, 0.5]), during: [HERO, ENDING], does: { toggle: 'music' } },
+  { id: 'sertifikat', place: 'room', label: 'Sertifikat SOLID', hint: 'Buka ukuran besar', ...picture(-3.42, 1.35, -2.76, 1.81), during: [HERO, ENDING], does: { certificate: PROFILE.certificates[0].id } },
+  ...PHOTOS.map(([label, go, local, ...at], i): Spot => ({ id: `foto-${i}`, place: 'room', label: `Pergi ke ${label}`, ...picture(...at), during: [HERO, ENDING], does: { go, local, seconds: 2.6 } })),
+  { id: 'potret', place: 'room', label: 'Alhady Fakhri Algayansyah', hint: 'Buka LinkedIn', ...picture(-1.8, 1.31, -1.46, 1.75), during: [HERO, ENDING], does: { link: PROFILE.contacts.linkedin } },
+  { id: 'gramofon', place: 'room', label: 'Gramofon', hint: 'Putar musik', at: v(-2.05, 0.95, 0.3), box: box([-2.3, 0.7, 0], [-1.75, 1.16, 0.5]), during: [HERO, ENDING], does: { toggle: 'music' } },
 
-  { id: 'ulang', place: 'room', label: 'Mulai lagi dari awal', quiet: true, ...MONITOR, during: [ENDING], does: { go: 'hero', local: 0, seconds: 3.2 } },
+  { id: 'ulang', place: 'room', label: 'Mulai lagi dari awal', ...MONITOR, during: [ENDING], does: { go: 'hero', local: 0, seconds: 3.2 } },
 ]
 
 /** Where the spots of the place on the screen are right now; written by the director, read by the buttons over the picture */
@@ -147,7 +139,7 @@ export function spotUnder(place: string, camera: THREE.PerspectiveCamera, vh: nu
   let best: Spot | null = null
   let nearest = Infinity
   for (const spot of SPOTS) {
-    if (!spot.box || !usable(spot, place, vh)) continue
+    if (!usable(spot, place, vh)) continue
     if (!caster.ray.intersectBox(spot.box, hit)) continue
     const d = hit.distanceTo(caster.ray.origin)
     if (d < nearest) {
