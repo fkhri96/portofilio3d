@@ -65,26 +65,33 @@ export default function App() {
     const canvas = canvasRef.current
     if (!canvas) return
 
-    trackLoading()
-    try {
-      const director = new Director(canvas, () => journey.get().progress)
-      directorRef.current = director
-      director.start()
-      let alive = true
-      const open = () => alive && setReady(true)
-      void director.whenReady.then(open)
-      // Never keep a visitor on a slow connection waiting behind the loader
-      const cap = window.setTimeout(open, 25000)
-      return () => {
-        alive = false
-        window.clearTimeout(cap)
-        director.dispose()
-        directorRef.current = null
+    let alive = true
+    let director: Director | undefined
+    let cap = 0
+    // While developing, React mounts everything twice. The engine waits for the mount that stays,
+    // because two engines on one canvas mix up each other's pictures.
+    const start = window.setTimeout(() => {
+      trackLoading()
+      try {
+        director = new Director(canvas, () => journey.get().progress)
+        directorRef.current = director
+        director.start()
+        const open = () => alive && setReady(true)
+        void director.whenReady.then(open)
+        // Never keep a visitor on a slow connection waiting behind the loader
+        cap = window.setTimeout(open, 25000)
+      } catch (err) {
+        console.error('WebGL initialization failed:', err)
+        setWebglError(true)
+        setReady(true)
       }
-    } catch (err) {
-      console.error('WebGL initialization failed:', err)
-      setWebglError(true)
-      setReady(true)
+    })
+    return () => {
+      alive = false
+      window.clearTimeout(start)
+      window.clearTimeout(cap)
+      director?.dispose()
+      directorRef.current = null
     }
   }, [])
 

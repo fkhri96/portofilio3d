@@ -465,7 +465,7 @@ export class RoomScene {
     return { pos: new THREE.Vector3(-0.55, 1.36, 2.45), look: new THREE.Vector3(0.72, 1.08, 0.35) }
   }
 
-  /** The display the visitor goes through, as the circuit board behind it needs it */
+  /** The display the visitor goes through, as the mainboard behind it needs it */
   get window(): Window3D {
     return this.gates[this.device].window(DIVE_FOV, this.aspect, this.speed)
   }
@@ -529,7 +529,7 @@ export class RoomScene {
     )
 
     const clear = through(ENTRY.clear, vh)
-    for (const g of Object.values(this.gates)) g.setClear(g === gate ? clear : 0, 1 - smooth(0.4, 0.8, clear), inside, drawing)
+    for (const g of Object.values(this.gates)) g.setClear(g === gate ? clear : 0, inside, drawing)
     this.animateDetails(time, dt, through(ENTRY.command, vh))
   }
 
@@ -643,7 +643,7 @@ export class RoomScene {
     )
 
     const clear = inside ? 1 - through(EXIT.close, vh) : 0
-    for (const g of Object.values(this.gates)) g.setClear(g === gate ? clear : 0, 1 - smooth(0.4, 0.8, clear), inside, drawing)
+    for (const g of Object.values(this.gates)) g.setClear(g === gate ? clear : 0, inside, drawing)
     // The terminal goes once the camera has turned away from it
     this.animateDetails(time, dt, t < 0.26 ? 1 : 0)
   }

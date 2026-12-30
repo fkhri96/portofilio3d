@@ -1,24 +1,46 @@
 import * as THREE from 'three'
-import { createCanvasTexture } from '../islands/kit'
-import { ENTRY } from '../film/entry'
+import { calm } from '../engine/tour'
+import { ENTRY, through } from '../film/entry'
 import { EXIT } from '../film/exit'
-import { AIR_GLSL, PHOTO_TONE, setHour, withAir } from '../world/Hour'
-import { keepLens, lens, LENS_GLSL, SCREEN_VERTEX, ScreenPass, withLens } from '../world/Lens'
+import { hour as hourOf, PHOTO_TONE, setHour, withAir } from '../world/Hour'
+import { cropTarget, lens, LensPass, withLens } from '../world/Lens'
 import { gltfLoader } from '../world/PhotoAssets'
-import { BATTERY, createStamp } from './circuit/battery'
-import { air, ARCH, boardLight, boardUniforms, createBoard, createStudio, createTraces, createVias, INSIDE, type BoardData } from './circuit/board'
-import { CodeWords, type PrintedWord } from './circuit/CodeWords'
+import { BATTERY, createBatteryTop } from './circuit/battery'
+import { WALL, type BoardData } from './circuit/data'
+import { Dust } from './circuit/dust'
+import { createGrain, etch } from './circuit/etching'
+import { Outside } from './circuit/outside'
+import { placeSmallParts } from './circuit/smallParts'
+import { createBoard, createSurroundings, inside, loadLight, partSurface, printSurface, smallSurface, type Surroundings } from './circuit/surfaces'
 
-/** Light given off by the small lamps and the bar on the memory */
+/** Light given off by the small lamps */
 const GLOW: Record<string, [number, number, number]> = {
-  S_bar: [0.5, 1.3, 3.2],
-  S_led_biru: [0.5, 1.7, 4.6],
-  S_led_amber: [4.6, 2.0, 0.42],
-  S_led_putih: [3.6, 4.0, 4.6],
+  S_led_hijau: [0.35, 5.2, 1.0],
+  S_led_amber: [5.2, 2.0, 0.24],
 }
-const HALO = { biru: [0.05, 0.19, 0.6], amber: [0.55, 0.23, 0.05], putih: [0.36, 0.41, 0.5] } as const
 
-const EXPOSURE = 1.35
+/** Exposure for the dark of the case, and what is left of it when the eye has got used to the daylight behind the slots */
+const EXPOSURE = { inside: 1.35, daylight: 0.72 }
+/** How many times too bright the daylight is before that */
+const GLARE = 3.4
+
+/** Air inside the case: next to nothing, a little brighter towards the slots */
+const AIR = {
+  sunDir: new THREE.Vector3(-0.05, 0.06, -1).normalize(),
+  sun: [1, 0.86, 0.68],
+  sky: [0.05, 0.05, 0.05],
+  ground: [0.02, 0.02, 0.02],
+  air: { color: [0.004, 0.0045, 0.005], glow: [0.05, 0.042, 0.032], clear: 900 },
+} as const
+
+/** The two lamps of the case at both hours: on the side of the glass, through the slots, and what is mirrored of these */
+interface CaseLight {
+  above: [number, number, number]
+  slots: [number, number, number]
+  outside: [number, number, number]
+}
+const AFTERNOON: CaseLight = { above: [0.9, 0.9, 0.9], slots: [1.4, 1.1, 0.8], outside: [2.6, 2.4, 2.1] }
+const EVENING: CaseLight = { above: [1.12, 0.86, 0.6], slots: [0.4, 0.6, 1.05], outside: [0.7, 1.05, 1.9] }
 
 /**
  * The glass of the display hangs over the south end of the board and looks north, tilted down by 13 degrees. One
@@ -65,7 +87,11 @@ const BATTERY_FRAME = new THREE.Matrix4()
   .makeBasis(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 1, 0))
   .setPosition(BATTERY.x, BATTERY.top, BATTERY.z)
 const DIAL_SCALE = 30
-const BATTERY_FOCUS = 75
+const CELL = new THREE.Vector3(BATTERY.x, BATTERY.top, BATTERY.z)
+/** Blur in pixels per 1/m of defocus on a screen 720 pixels high: how wide the aperture of the macro lens is open */
+const APERTURE = 420
+/** Largest disc on a screen 720 pixels high */
+const WIDEST = 19
 
 const ease = (a: number, b: number, v: number) => THREE.MathUtils.smoothstep(v, a, b)
 
@@ -105,200 +131,143 @@ export interface Window3D {
 }
 
 /**
- * The inside of the computer: a circuit board on which 3 m stand for a millimetre, in the very metres of the Boyolali
- * model. Its bus runs onto the lines of the road, so the way out of the computer is the main arch of the gate.
+ * The inside of the computer: a mainboard on which 3 m stand for a millimetre, in the very metres of the Boyolali model.
+ * The road of Boyolali begins right behind its edge, outside a slot in the steel wall of the case.
  */
 export class CircuitScene {
   readonly camera = new THREE.PerspectiveCamera(34, 1, 0.5, 1500)
+  /** What lies outside the case, seen through its slots */
+  readonly outside = new Outside()
   ready = false
+  private gone = false
   private readonly scene = new THREE.Scene()
-  private readonly words = new CodeWords()
+  private readonly dust: Dust
   private readonly raw: THREE.WebGLRenderTarget
-  private readonly develop: ScreenPass
-  private readonly warp = { value: 0 }
+  private readonly develop: LensPass
   private readonly size = new THREE.Vector2(1, 1)
   private readonly pose = { pos: EYE.clone(), turn: new THREE.Quaternion(), fov: 34, shift: new THREE.Vector2() }
   /** Speed through the glass, metres per ENTRY unit */
   private launch = 2.6
   private lastFrame = -1
+  private surroundings: Surroundings | null = null
+  private exposure = EXPOSURE.inside
 
-  constructor(isMobile: boolean) {
+  constructor(private readonly isMobile: boolean) {
     this.raw = new THREE.WebGLRenderTarget(1, 1, { colorSpace: THREE.SRGBColorSpace, internalFormat: 'RGBA8', samples: isMobile ? 2 : 4 })
     // Finished like a picture for the canvas (tone curve, sRGB); its alpha carries how far out of focus every point is
     ;(this.raw as THREE.WebGLRenderTarget & { isXRRenderTarget: boolean }).isXRRenderTarget = true
-    this.develop = new ScreenPass(
-      new THREE.ShaderMaterial({
-        uniforms: { tRaw: { value: this.raw.texture }, uPx: { value: new THREE.Vector2() }, uLens: lens.uLens, uWarp: this.warp },
-        vertexShader: SCREEN_VERTEX,
-        fragmentShader: /* glsl */ `
-          uniform sampler2D tRaw; uniform vec2 uPx; uniform float uWarp; varying vec2 vUv;
-          ${LENS_GLSL}
-          void main() {
-            // Thick glass bends the rim of the picture while the camera passes through it
-            vec2 p = vUv - 0.5;
-            vec2 uv = 0.5 + p * (1.0 - uWarp * 0.16 * dot(p, p));
-            gl_FragColor = vec4(through(tRaw, uv, uPx), 1.0);
-            // Breaks up the steps an 8-bit screen shows in the dark air
-            gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 170.0;
-          }`,
-      }),
-    )
-    const dome = new THREE.Mesh(
-      new THREE.SphereGeometry(1200, 24, 12),
-      withLens(
-        new THREE.ShaderMaterial({
-          side: THREE.BackSide,
-          depthWrite: false,
-          uniforms: { ...air },
-          vertexShader: /* glsl */ `
-            varying vec3 vDir;
-            void main() {
-              vDir = position;
-              vec3 transformed = position;
-              #include <project_vertex>
-            }`,
-          fragmentShader: /* glsl */ `
-            varying vec3 vDir;
-            ${AIR_GLSL}
-            void main() {
-              gl_FragColor = vec4(airLight(normalize(vDir)), 1.0);
-              #include <tonemapping_fragment>
-              #include <colorspace_fragment>
-            }`,
-        }),
-      ),
-    )
-    dome.name = 'udara'
-    dome.renderOrder = -10
-    dome.frustumCulled = false
-    this.scene.add(dome)
+    this.develop = new LensPass(this.raw.texture)
+    this.dust = new Dust(isMobile ? 90 : 190)
     // Only for highlights; all diffuse light is baked
-    const sun = new THREE.DirectionalLight(new THREE.Color().setRGB(1, 0.64, 0.34), 2.3)
-    sun.position.set(-34, 27, -100)
-    this.scene.add(sun)
+    const lamp = new THREE.DirectionalLight(new THREE.Color().setRGB(0.9, 0.95, 1), 1.1)
+    lamp.position.set(-70, 250, 470)
+    this.scene.add(lamp, this.outside.mesh)
   }
 
   async load(renderer: THREE.WebGLRenderer): Promise<void> {
     const [gltf, data] = await Promise.all([
-      gltfLoader.loadAsync('/models/sirkuit.glb'),
-      fetch('/models/sirkuit.json').then((r) => r.json() as Promise<BoardData>),
+      gltfLoader.loadAsync('/models/papan.glb'),
+      fetch('/models/papan.json').then((r) => r.json() as Promise<BoardData>),
     ])
+    // Another scene may already draw on the same canvas; two renderers must not take turns on it
+    if (this.gone) return
+    inside.tEtch.value = etch(renderer, data, this.isMobile ? 2048 : 4096)
+    inside.tGrain.value = createGrain(renderer, this.isMobile ? 512 : 1024)
+    inside.tLight.value = loadLight()
+
+    const seen = <T extends THREE.Material>(m: T) => withLens(withAir(m))
     const looks = new Map<string, THREE.Material>()
+    const small = new Map<string, THREE.BufferGeometry>()
     gltf.scene.updateMatrixWorld(true)
+    const parts: THREE.Mesh[] = []
     gltf.scene.traverse((o) => {
-      if (!(o instanceof THREE.Mesh)) return
+      if (o instanceof THREE.Mesh) parts.push(o)
+    })
+    for (const o of parts) {
       const from = o.material as THREE.MeshStandardMaterial
+      if (o.name.startsWith('P_')) {
+        small.set(o.name, o.geometry)
+        o.removeFromParent()
+        continue
+      }
       let look = looks.get(from.name)
       if (!look) {
         const glow = GLOW[from.name]
         if (glow) {
           const lamp = new THREE.MeshStandardMaterial({ color: '#000', roughness: 1, envMapIntensity: 0 })
           lamp.emissive.setRGB(...glow)
-          look = withLens(withAir(lamp))
-        } else {
-          const m = new THREE.MeshStandardMaterial({ name: from.name, roughness: from.roughness, metalness: from.metalness })
-          m.color.copy(from.color)
-          look = withLens(withAir(boardLight(m, 'vertex')))
-        }
+          look = seen(lamp)
+        } else look = seen(from.name === 'S_sablon' ? printSurface(from, data.skala) : partSurface(from, data.skala))
         looks.set(from.name, look)
       }
       o.material = look
       o.matrixAutoUpdate = false
-    })
-    const board = createBoard()
-    const traces = createTraces(data.jalur)
-    const vias = createVias(data.via)
-    for (const part of [board, traces, vias])
-      part.traverse((o) => {
-        if (o instanceof THREE.Mesh) o.material = withLens(withAir(o.material as THREE.MeshStandardMaterial))
-      })
-    this.scene.add(gltf.scene, board, traces, vias, createStamp(), this.halos(data.lampu), ...this.wayOut())
+    }
+    const board = createBoard(data)
+    const top = createBatteryTop()
+    for (const o of [board, top]) seen(o.material as THREE.MeshStandardMaterial)
+    this.scene.add(gltf.scene, board, top, placeSmallParts(small, data, seen(smallSurface(data.skala))))
+    const share = (part: 'above' | 'slots') => new THREE.Color(...(EVENING[part].map((v, i) => v / AFTERNOON[part][i]) as [number, number, number]))
+    this.surroundings = await createSurroundings(renderer, data.skala.pano, { above: share('above'), slots: share('slots') })
+    if (this.gone) return
+    this.scene.environment = this.surroundings.afternoon
 
-    const pmrem = new THREE.PMREMGenerator(renderer)
-    this.scene.environment = pmrem.fromScene(createStudio(), 0, 1, 2000, { size: 256, position: new THREE.Vector3(32, 12, 290) }).texture
-    pmrem.dispose()
     // Compiled for the picture it is drawn into; compile() reads that before the first await
     renderer.setRenderTarget(this.raw)
     const compiled = renderer.compileAsync(this.scene, this.camera)
     renderer.setRenderTarget(null)
     await compiled
+    this.develop.prepare(renderer)
     this.ready = true
-  }
-
-  /** A soft bloom over every lamp on the board */
-  private halos(rows: BoardData['lampu']): THREE.Points {
-    const g = new THREE.BufferGeometry()
-    g.setAttribute('position', new THREE.Float32BufferAttribute(rows.flatMap(([x, y, z]) => [x, z + 1.2, -y]), 3))
-    g.setAttribute('color', new THREE.Float32BufferAttribute(rows.flatMap(([, , , c]) => [...HALO[c]]), 3))
-    const map = createCanvasTexture(64, 64, (ctx, w, h) => {
-      const r = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2)
-      for (let i = 0; i <= 10; i++) r.addColorStop(i / 10, `rgba(255,255,255,${Math.pow(1 - i / 10, 3.6).toFixed(4)})`)
-      ctx.fillStyle = r
-      ctx.fillRect(0, 0, w, h)
-    })
-    const points = new THREE.Points(g, keepLens(new THREE.PointsMaterial({ map, size: 17, vertexColors: true, fog: false, toneMapped: false }), true))
-    points.frustumCulled = false
-    points.renderOrder = 4
-    return points
-  }
-
-  /** Daylight in the arch of the gate at the end of the bus, and the glow around it */
-  private wayOut(): THREE.Object3D[] {
-    const { x, half, straight, rise, z } = ARCH
-    const outline = new THREE.Shape()
-    outline.moveTo(x - half, 0)
-    outline.lineTo(x + half, 0)
-    outline.lineTo(x + half, straight)
-    outline.absellipse(x, straight, half, rise, 0, Math.PI, false)
-    outline.lineTo(x - half, 0)
-    const light = new THREE.MeshStandardMaterial({ color: '#000', roughness: 1, envMapIntensity: 0 })
-    light.emissive.setRGB(3.6, 2.9, 2.0)
-    const opening = new THREE.Mesh(new THREE.ShapeGeometry(outline, 24), withLens(withAir(light)))
-    opening.position.z = z
-
-    const map = createCanvasTexture(128, 128, (ctx, w, h) => {
-      const r = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2)
-      // Falls off as fast as light looks on a display, so no rim shows where it ends
-      for (let i = 0; i <= 12; i++) r.addColorStop(i / 12, `rgba(255,255,255,${(0.8 * Math.pow(1 - i / 12, 4.2)).toFixed(4)})`)
-      ctx.fillStyle = r
-      ctx.fillRect(0, 0, w, h)
-    })
-    const glow = new THREE.Mesh(
-      new THREE.PlaneGeometry(130, 84),
-      keepLens(new THREE.MeshBasicMaterial({ map, color: new THREE.Color().setRGB(0.5, 0.33, 0.16), fog: false, toneMapped: false }), true),
-    )
-    glow.position.set(x, straight * 0.7, z + 1)
-    glow.renderOrder = 3
-    return [opening, glow]
   }
 
   resize(width: number, height: number) {
     this.size.set(width, height)
     this.raw.setSize(width, height)
-    ;(this.develop.material.uniforms.uPx.value as THREE.Vector2).set(1 / width, 1 / height)
+    this.develop.resize(width, height)
   }
 
-  /** The words that will fly: called whenever the display starts to clear */
-  takeWords(display: THREE.Texture, words: readonly PrintedWord[], window: Window3D) {
-    const k = REACH / window.cover
-    this.words.take(display, words, FRAME, window.width * k, window.height * k, EYE)
-  }
-
-  /** Sees the board through a display of the room: same angles, every length grown to the size of the board */
-  lookThrough(window: Window3D, eye: THREE.PerspectiveCamera) {
+  /**
+   * Sees the board through a display of the room: same angles, every length grown to the size of the board.
+   * @param clear 0..1 the focus has gone from the display into the depth
+   */
+  lookThrough(window: Window3D, eye: THREE.PerspectiveCamera, clear: number) {
     const k = REACH / window.cover
     this.launch = window.speed * k
     this.copyView(eye, window.frame, FRAME, k)
-    this.focus(210, 100)
-    this.warp.value = 0
+    // The glass itself is this far away; from there the focus travels to the parts
+    const glass = this.pose.pos.clone().sub(GLASS).dot(OUT)
+    const at = ease(0.05, 1, clear)
+    this.focus(1 / THREE.MathUtils.lerp(1 / glass, 1 / (glass + 72), at), THREE.MathUtils.lerp(2.4, 1, at))
+    this.develop.warp.value = 0
+    this.develop.film.value = 0
+    this.part = this.framed(window, eye)
+  }
+
+  /** Only what lies behind a display has to be drawn while the room is still around it: pixels from the bottom left, null for everything */
+  private part: THREE.Vector4 | null = null
+  private framed(window: Window3D, eye: THREE.PerspectiveCamera): THREE.Vector4 | null {
+    const { size } = this
+    const box = new THREE.Box2()
+    const at = new THREE.Vector4()
+    for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      at.set((x * window.width) / 2, (y * window.height) / 2, 0, 1).applyMatrix4(window.frame).applyMatrix4(eye.matrixWorldInverse).applyMatrix4(eye.projectionMatrix)
+      if (at.w <= 0) return null
+      box.expandByPoint(new THREE.Vector2((at.x / at.w + 1) * 0.5 * size.x, (at.y / at.w + 1) * 0.5 * size.y))
+    }
+    // The discs of the lens reach over the edge
+    box.expandByScalar(4 + (WIDEST * 1.5 * size.y) / 720)
+    box.intersect(new THREE.Box2(new THREE.Vector2(), size))
+    return box.isEmpty() ? new THREE.Vector4(0, 0, 1, 1) : new THREE.Vector4(box.min.x, box.min.y, box.max.x - box.min.x, box.max.y - box.min.y)
   }
 
   /** Looks down on the battery exactly as `eye` looks at a dial */
   lookDown(eye: THREE.PerspectiveCamera, dial: THREE.Matrix4) {
     this.copyView(eye, dial, BATTERY_FRAME, DIAL_SCALE)
     this.top = this.pose.pos.y
-    this.focus(BATTERY_FOCUS, 0)
-    this.warp.value = 0
+    this.focus(this.pose.pos.y - BATTERY.top, 1)
+    this.develop.warp.value = 0
+    this.develop.film.value = 0
   }
 
   /** Stands to `there` as `eye` stands to `here`, with every length `k` times as long */
@@ -367,8 +336,20 @@ export class CircuitScene {
     pose.shift.x += (shiftX - pose.shift.x) * damp
     pose.shift.y += (shiftY - pose.shift.y) * damp
     this.applyPose()
-    this.focus(THREE.MathUtils.lerp(110, 52, ease(0.05, 0.35, f)), 125 * (1 - ease(0.7, 0.93, f)))
-    this.warp.value = Math.sin(Math.PI * THREE.MathUtils.clamp(f / 0.16, 0, 1))
+    // The eye follows the parts just ahead, then goes past the last of them out into the daylight
+    const parts = 1 / THREE.MathUtils.lerp(110, 46, ease(0.04, 0.32, f))
+    const beyond = 1 / (Math.max(pose.pos.z - WALL.outer, 4) + 45)
+    this.focus(1 / THREE.MathUtils.lerp(parts, beyond, ease(0.52, 0.8, f)), 1)
+    this.outside.sharpen(ease(0.72, 0.88, f))
+    this.develop.warp.value = Math.sin(Math.PI * THREE.MathUtils.clamp(f / 0.16, 0, 1))
+    this.develop.film.value = ease(0.02, 0.2, f) * (1 - ease(0.8, 0.92, f))
+  }
+
+  /** Where the flight is halfway into the change from the wide pictures to the place itself */
+  get halfwayOut(): THREE.Vector3 {
+    const f = through(ENTRY.flight, (ENTRY.outside[0] + ENTRY.outside[1]) / 2)
+    const walk = 0.45 * (ENTRY.flight[1] - ENTRY.flight[0])
+    return new THREE.Vector3(along(PATH, (k) => k[1][0], f, 0), along(PATH, (k) => k[1][2], f, 0), -along(PATH, (k) => k[1][1], f, 0, walk))
   }
 
   /** Height above the board at which the way back begins, as `lookDown` left it */
@@ -395,8 +376,11 @@ export class CircuitScene {
     pose.fov = along(WAY_BACK, (k) => k[3], f, 0, 0) + (isPortrait ? 14 * (1 - ease(0.3, 0.96, f)) : 0)
     pose.shift.set(0, 0)
     this.applyPose()
-    this.focus(THREE.MathUtils.lerp(BATTERY_FOCUS, 210, ease(0.1, 1, f)), 100 * ease(0.12, 0.7, f))
-    this.warp.value = Math.sin(Math.PI * THREE.MathUtils.clamp((f - 0.84) / 0.16, 0, 1))
+    const battery = 1 / Math.max(20, pose.pos.distanceTo(CELL))
+    this.focus(1 / THREE.MathUtils.lerp(battery, 1 / (REACH + 72), ease(0.3, 0.95, f)), 1)
+    this.outside.sharpen(0)
+    this.develop.warp.value = Math.sin(Math.PI * THREE.MathUtils.clamp((f - 0.84) / 0.16, 0, 1))
+    this.develop.film.value = ease(0, 0.14, f) * (1 - ease(0.84, 0.99, f))
   }
 
   private applyPose() {
@@ -412,45 +396,75 @@ export class CircuitScene {
     camera.updateMatrixWorld()
   }
 
-  /** @param strength blur in pixels per 1/m of defocus on a screen 720 pixels high */
-  private focus(distance: number, strength: number) {
+  /**
+   * @param distance metres to what is sharp
+   * @param open aperture, 1 for the usual one
+   */
+  private focus(distance: number, open: number) {
     const k = this.size.y / 720
-    lens.uLens.value.set(strength * k, 1 / distance, 9 * k)
+    lens.uLens.value.set(APERTURE * open * k, 1 / distance, WIDEST * k)
   }
 
   /**
-   * @param clear 0..1 the words of the display have come off the glass
-   * @param daylight 0..1 light from the arch on the board
+   * The way in is lit by the late afternoon behind the slots, the way out by the blue hour and the lamps of the room.
+   * @param adapted 0..1 the eye has got used to the daylight outside
    */
-  update(time: number, clear: number, spread: number, fly: number, daylight: number) {
-    boardUniforms.uTime.value = time
-    boardUniforms.uDaylight.value = daylight
-    this.words.update(clear * (1 - ease(0.86, 1, fly)), spread, ease(0, 1, fly), time)
+  light(time: number, hour: 'afternoon' | 'evening', adapted = 0) {
+    const { above, slots, outside } = hour === 'evening' ? EVENING : AFTERNOON
+    inside.uAbove.value.setRGB(...above)
+    inside.uSlots.value.setRGB(...slots)
+    inside.uOutside.value.setRGB(...outside)
+    setHour(AIR)
+    if (hour === 'evening') hourOf.uAirGlow.value.setRGB(0.02, 0.03, 0.055)
+    if (this.surroundings) this.scene.environment = this.surroundings[hour]
+    this.exposure = THREE.MathUtils.lerp(EXPOSURE.inside, EXPOSURE.daylight, adapted)
+    this.outside.glare(hour === 'evening' ? 1 : THREE.MathUtils.lerp(GLARE, 1, adapted))
+    // Dust and film grain stand still for whoever asked for less motion
+    this.time = calm ? 0 : time
   }
+  private time = 0
 
-  /** Draws the board, develops it through the lens and lays the words over it */
+  /** Draws the board and develops it through the lens, with the dust in the air over it */
   draw(renderer: THREE.WebGLRenderer, out: THREE.WebGLRenderTarget | null) {
     const { toneMapping, toneMappingExposure, autoClear } = renderer
-    setHour(INSIDE)
-    this.scene.getObjectByName('udara')!.position.copy(this.camera.position)
     renderer.toneMapping = PHOTO_TONE
-    renderer.toneMappingExposure = EXPOSURE
+    renderer.toneMappingExposure = this.exposure
+    const part = out && this.part
+    cropTarget(this.raw, part)
+    this.develop.crop(part)
+    if (out) cropTarget(out, part)
     renderer.setRenderTarget(this.raw)
     renderer.render(this.scene, this.camera)
+    this.develop.draw(renderer, out, this.time)
+    this.dust.update(this.time, this.size.y, new THREE.Color().copy(inside.uSlots.value).multiplyScalar(0.42))
     renderer.setRenderTarget(out)
-    this.develop.draw(renderer)
-    if (this.words.shown) {
-      renderer.autoClear = false
-      renderer.render(this.words.scene, this.camera)
-      renderer.autoClear = autoClear
-    }
+    renderer.autoClear = false
+    renderer.render(this.dust.scene, this.camera)
+    renderer.autoClear = autoClear
+    if (out) cropTarget(out, null)
+    this.part = null
     renderer.setRenderTarget(null)
     renderer.toneMapping = toneMapping
     renderer.toneMappingExposure = toneMappingExposure
   }
 
+  /** Metres from the camera to the outer face of the wall it flies out through, negative once it is outside */
+  get toDaylight(): number {
+    return this.camera.position.z - WALL.outer
+  }
+
+  /** Close enough to the slot that nothing of the wall is left in the picture, or through it */
+  get isOut(): boolean {
+    const { camera } = this
+    const ahead = camera.getWorldDirection(new THREE.Vector3())
+    const wide = Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * camera.aspect) + Math.abs(Math.atan2(ahead.x, -ahead.z))
+    return this.toDaylight * Math.tan(Math.min(wide, 1.5)) < WALL.half - Math.abs(camera.position.x - WALL.x) - 0.2
+  }
+
   dispose() {
+    this.gone = true
     this.raw.dispose()
+    this.outside.dispose()
     this.develop.dispose()
   }
 }

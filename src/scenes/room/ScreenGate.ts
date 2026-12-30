@@ -5,7 +5,7 @@ import type { TypingScreen } from './TypingScreen'
 
 /**
  * A display in the room that leads into the computer and out of it again: the monitor on wide viewports, the phone on
- * upright ones. Its glass clears in front of the circuit board. Position, size and tilt are read from the modelled glass.
+ * upright ones. Its glass clears in front of the mainboard. Position, size and tilt are read from the modelled glass.
  */
 export class ScreenGate {
   readonly center = new THREE.Vector3()
@@ -18,7 +18,7 @@ export class ScreenGate {
   private readonly light = new THREE.PointLight('#ffffff', 0, 4.5, 1.7)
 
   constructor(readonly screen: TypingScreen) {
-    this.glass = createClearGlass(screen.texture, screen.status)
+    this.glass = createClearGlass(screen.texture)
   }
 
   /** `mesh` is the glass: one quad whose UVs start at the top left */
@@ -66,14 +66,10 @@ export class ScreenGate {
     this.glass.uniforms.uPower.value = power
   }
 
-  /**
-   * @param clear 0..1 how far the glass has cleared
-   * @param print 0..1 how much of the printed words is still on it
-   */
-  setClear(clear: number, print: number, inside: THREE.Texture | null, drawing: THREE.Vector2) {
+  /** @param clear 0..1 the focus has gone from the display to what lies behind its glass, drawn in `inside` */
+  setClear(clear: number, inside: THREE.Texture | null, drawing: THREE.Vector2) {
     const u = this.glass.uniforms
     u.uClear.value = inside ? clear : 0
-    u.uPrint.value = print
     u.tInside.value = inside
     u.uResolution.value.copy(drawing)
     this.light.color.set('#6f9dff')

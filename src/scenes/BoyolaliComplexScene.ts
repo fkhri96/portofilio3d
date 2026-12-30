@@ -35,7 +35,7 @@ export class BoyolaliComplexScene extends BakedWorld {
         vertexBaked: new Set(['B_kerb', 'B_huruf', 'B_median', 'B_gapura_besi', 'B_lampu', 'B_menara', 'Sapi_Detail']),
         builds: [
           {
-            // Its outline appears while the visitor is still on the circuit board and comes out through its arch
+            // Begins while the visitor still sees it through a slot of the computer case
             during: [-0.104, 0.16],
             parts: [
               { owners: ['B_gapura'], cell: [1.5, 1], bands: [[99, 0.24, 0.66]] },

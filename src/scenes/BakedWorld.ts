@@ -268,13 +268,11 @@ export abstract class BakedWorld {
     }
   }
 
-  /** Outline of the building that goes up first, for a place that shows it before this one is in view */
-  get firstDrawing(): THREE.LineSegments | null {
-    return this.builds[0]?.drawing ?? null
-  }
-
-  /** Looks at the place with the pose of another camera until the next update */
-  viewFrom(other: THREE.PerspectiveCamera, elapsed: number) {
+  /**
+   * Looks at the place with the pose of another camera until the next update.
+   * @param wall only what lies north of this plane across z is drawn
+   */
+  viewFrom(other: THREE.PerspectiveCamera, elapsed: number, wall?: number) {
     const cam = this.camera
     cam.position.copy(other.position)
     cam.quaternion.copy(other.quaternion)
@@ -283,13 +281,14 @@ export abstract class BakedWorld {
     cam.view = other.view && { ...other.view }
     cam.updateProjectionMatrix()
     cam.updateMatrixWorld()
-    this.follow(elapsed)
+    if (wall !== undefined) cutBefore(cam, wall)
+    this.follow(elapsed, wall)
   }
 
   /** Sky and plants go by where the camera is; for whoever moves it after `update` */
-  protected follow(elapsed: number) {
+  protected follow(elapsed: number, wall?: number) {
     this.sky.mesh.position.copy(this.camera.position)
-    this.forest?.update(this.camera, elapsed)
+    this.forest?.update(this.camera, elapsed, wall)
   }
 
   /** Called with the camera in place, right before the picture is drawn */
@@ -641,4 +640,18 @@ export abstract class BakedWorld {
     this.follow(elapsed)
     this.updateBuildings(t, damp, dt)
   }
+}
+
+/** Moves the near plane of a camera onto a wall across z, so that nothing on this side of it is drawn (Lengyel, oblique clipping) */
+function cutBefore(cam: THREE.PerspectiveCamera, z: number) {
+  const wall = new THREE.Plane(new THREE.Vector3(0, 0, -1), z).applyMatrix4(cam.matrixWorldInverse)
+  const e = cam.projectionMatrix.elements
+  const cut = new THREE.Vector4(wall.normal.x, wall.normal.y, wall.normal.z, wall.constant)
+  const corner = new THREE.Vector4((Math.sign(cut.x) + e[8]) / e[0], (Math.sign(cut.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14])
+  cut.multiplyScalar(2 / cut.dot(corner))
+  e[2] = cut.x
+  e[6] = cut.y
+  e[10] = cut.z + 1
+  e[14] = cut.w
+  cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert()
 }

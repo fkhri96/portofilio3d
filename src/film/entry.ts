@@ -7,16 +7,16 @@ export const ENTRY = {
   dive: [86, 172],
   /** The command is typed and answered */
   command: [90, 134],
-  /** The dark of the editor clears and leaves the words standing in front of the circuit board */
-  clear: [136, 154],
-  /** The words part, some near and some far; not before they have all come off the glass, or they would be seen twice */
-  spread: [151, 182],
+  /** The focus goes from the display into the depth: the code dissolves and the mainboard behind the glass gets sharp */
+  clear: [136, 166],
   /** Over the board, from the glass to the first picture of Boyolali */
   flight: [172, 270],
-  /** The outline of the gate is drawn and its arch opens */
-  arch: [236, 258],
-  /** Boyolali spreads from the arch over the board and the whole picture */
-  arrival: [252, 282],
+  /** Boyolali itself takes the place of the light in the slots of the case */
+  outside: [232, 246],
+  /** What lies outside the slots is far too bright for an eye that is used to the dark case, until it comes closer */
+  adapt: [222, 260],
+  /** The eyes get used to the daylight, half of it after the camera has come out of the case */
+  arrival: [250, 282],
 } as const
 
 /** Way through one part of the entry, 0 before it and 1 after it */

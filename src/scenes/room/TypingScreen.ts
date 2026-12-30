@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import { HOURS } from '../../world/hours'
-import type { PrintedWord } from '../circuit/CodeWords'
+
+/** What an editor writes at the right end of its status bar */
+const LANGUAGE: Record<string, string> = { ts: 'TypeScript', php: 'PHP', luau: 'Luau' }
 
 const MONO = '"JetBrains Mono", Consolas, monospace'
 const SANS = '"Plus Jakarta Sans", system-ui, sans-serif'
@@ -18,9 +20,9 @@ const COLOR = {
 /** Real snippets from the kind of work in this portfolio; `wide` for monitor and laptop, `narrow` for the phone */
 const WIDE: readonly { name: string; code: string }[] = [
   {
-    name: 'ael.ts',
+    name: 'profil.ts',
     code: `// siapa di balik layar ini
-import { buatProfil } from './profil'
+import { buatProfil } from './pustaka'
 
 export const developer = buatProfil({
   nama: 'Alhady Fakhri Algayansyah',
@@ -78,7 +80,7 @@ end
 
 const NARROW: typeof WIDE = [
   {
-    name: 'ael.ts',
+    name: 'profil.ts',
     code: `// siapa di balik layar
 const developer = {
   nama: 'Alhady Fakhri ' +
@@ -207,8 +209,6 @@ export class TypingScreen {
   readonly texture: THREE.CanvasTexture
   /** Radius of its corners as a share of the height */
   readonly corner: number
-  /** Height of the status bar as a share of the display */
-  readonly status: number
   /** Called with a keyboard label for every typed character */
   onKey: ((label: string) => void) | null = null
 
@@ -231,12 +231,9 @@ export class TypingScreen {
   private finished = false
   /** The first file after a restart is written at a run, so there is something to read before long */
   private hurry = false
-  /** While set, every word that is drawn is noted down with its place on the display */
-  private noted: PrintedWord[] | null = null
 
   constructor(kind: keyof typeof LAYOUTS) {
     const o: Layout = (this.o = LAYOUTS[kind])
-    this.status = o.status / o.h
     this.seed = 11 + o.w
     const canvas = document.createElement('canvas')
     canvas.width = o.w
@@ -319,34 +316,6 @@ export class TypingScreen {
     this.draw()
   }
 
-  /** Where each word of the present picture stands, for the moment they come off the glass */
-  words(): PrintedWord[] {
-    const noted: PrintedWord[] = (this.noted = [])
-    this.draw()
-    this.noted = null
-    return noted
-  }
-
-  /** Writes a text and returns its width. Long words are noted down in pieces, so they can come apart. */
-  private print(text: string, x: number, y: number, height: number, bottom = Infinity): number {
-    const { ctx, o, noted } = this
-    ctx.fillText(text, x, y)
-    const width = ctx.measureText(text).width
-    if (noted) {
-      const left = ctx.textAlign === 'right' ? x - width : x
-      const top = y - height / 2
-      const cut = Math.min(height, bottom - top)
-      for (const m of cut > height * 0.4 ? text.matchAll(/\S+/g) : []) {
-        const size = Math.ceil(m[0].length / Math.ceil(m[0].length / 14))
-        for (let at = 0; at < m[0].length; at += size) {
-          const from = left + ctx.measureText(text.slice(0, m.index + at)).width
-          noted.push([from / o.w, top / o.h, ctx.measureText(m[0].slice(at, at + size)).width / o.w, cut / o.h])
-        }
-      }
-    }
-    return width
-  }
-
   private typeNext() {
     const { text } = this.at(this.line)
     const { pace } = this.o
@@ -376,8 +345,6 @@ export class TypingScreen {
     ctx.textBaseline = 'middle'
 
     const x0 = o.sidebar + o.gutter + 14
-    // Lines behind the terminal are not there to be read
-    const floor = this.typedCommand >= 0 ? this.terminalTop() : o.h - o.status
     const first = Math.max(0, this.line - this.rows + 2)
     for (let i = first; i <= this.line; i++) {
       const l = this.at(i)
@@ -390,7 +357,7 @@ export class TypingScreen {
       ctx.font = `500 ${o.font}px ${MONO}`
       ctx.fillStyle = active ? '#a9c0e8' : '#4a5f92'
       ctx.textAlign = 'right'
-      this.print(String(l.number), o.sidebar + o.gutter - 8, y, o.line, floor)
+      ctx.fillText(String(l.number), o.sidebar + o.gutter - 8, y)
       ctx.textAlign = 'left'
       let left = active ? this.col : Infinity
       let x = x0
@@ -399,7 +366,8 @@ export class TypingScreen {
         const part = text.slice(0, left)
         left -= text.length
         ctx.fillStyle = color
-        x += this.print(part, x, y, o.line, floor)
+        ctx.fillText(part, x, y)
+        x += ctx.measureText(part).width
       }
       if (active && this.blinkOn && this.typedCommand < 0) {
         ctx.fillStyle = '#5b9bff'
@@ -418,7 +386,7 @@ export class TypingScreen {
     ctx.fillStyle = '#ffffff'
     ctx.fillText(o.sidebar || o.w > 900 ? `Baris ${current.number}, kolom ${this.col + 1}` : `Baris ${current.number}`, 22, o.h - o.status / 2)
     ctx.textAlign = 'right'
-    ctx.fillText('Alhady Fakhri Algayansyah', o.w - 22, o.h - o.status / 2)
+    ctx.fillText(LANGUAGE[o.files[current.file].name.split('.').pop()!], o.w - 22, o.h - o.status / 2)
     ctx.textAlign = 'left'
     this.texture.needsUpdate = true
   }
@@ -429,7 +397,7 @@ export class TypingScreen {
     ctx.fillRect(0, 0, o.sidebar, o.h)
     ctx.font = `700 18px ${SANS}`
     ctx.fillStyle = '#9db0d6'
-    this.print('portofolio-ael', 24, 30, 30)
+    ctx.fillText('portofolio', 24, 30)
     ctx.font = `500 16px ${MONO}`
     o.files.forEach((f, i) => {
       const y = 78 + i * 36
@@ -438,7 +406,7 @@ export class TypingScreen {
         ctx.fillRect(0, y - 18, o.sidebar, 36)
       }
       ctx.fillStyle = i === file ? '#e7effd' : '#8398c2'
-      this.print(f.name.split('/').pop()!, 24, y, 30)
+      ctx.fillText(f.name.split('/').pop()!, 24, y)
     })
   }
 
@@ -463,7 +431,7 @@ export class TypingScreen {
     const top = y - size * 1.1
     ctx.fillRect(o.sidebar, top, width, o.top - top)
     ctx.fillStyle = '#e7effd'
-    this.print(name, o.sidebar + 24, y, size * 1.6)
+    ctx.fillText(name, o.sidebar + 24, y)
   }
 
   private terminalTop() {
@@ -490,13 +458,13 @@ export class TypingScreen {
     const y = (n: number) => top + size * 0.45 + (n + 0.5) * row
     ctx.font = `600 ${size * 0.72}px ${SANS}`
     ctx.fillStyle = '#9db0d6'
-    this.print('Terminal', x + 24, y(0), row)
+    ctx.fillText('Terminal', x + 24, y(0))
     ctx.font = `600 ${size}px ${MONO}`
     ctx.fillStyle = '#5b9bff'
-    this.print('$', x + 24, y(1), row)
+    ctx.fillText('$', x + 24, y(1))
     ctx.fillStyle = '#eef4ff'
     const typed = o.command.slice(0, this.typedCommand)
-    this.print(typed, x + 24 + size * 1.3, y(1), row)
+    ctx.fillText(typed, x + 24 + size * 1.3, y(1))
     if (this.typedCommand < o.command.length) {
       ctx.fillStyle = '#5b9bff'
       ctx.fillRect(x + 28 + size * 1.3 + ctx.measureText(typed).width, y(1) - size * 0.6, size * 0.55, size * 1.2)
@@ -506,12 +474,12 @@ export class TypingScreen {
       const { place, short, clock } = STOPS[i]
       ctx.font = `500 ${size * 0.88}px ${MONO}`
       ctx.fillStyle = COLOR.plain
-      this.print(width < 700 ? (short ?? place) : place, x + 24, y(i + 2), row)
+      ctx.fillText(width < 700 ? (short ?? place) : place, x + 24, y(i + 2))
       ctx.textAlign = 'right'
       ctx.fillStyle = COLOR.number
-      this.print(clock, right - size * (this.finished ? 5 : 3.4), y(i + 2), row)
+      ctx.fillText(clock, right - size * (this.finished ? 5 : 3.4), y(i + 2))
       ctx.fillStyle = COLOR.string
-      this.print(this.finished ? 'selesai' : 'siap', right, y(i + 2), row)
+      ctx.fillText(this.finished ? 'selesai' : 'siap', right, y(i + 2))
       ctx.textAlign = 'left'
     }
     ctx.restore()

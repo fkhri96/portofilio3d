@@ -36,6 +36,8 @@ const SCANS: Record<Species, Scan> = {
 const VIEWS = 8
 
 const wind = { value: 0 }
+/** Plants that reach over this line across z are left out: a wall stands there, and it would cut them open */
+const wallAt = { value: 1e9 }
 const near: Record<Species, { value: number }> = {
   beringin: { value: SCANS.beringin.near },
   rimba: { value: SCANS.rimba.near },
@@ -176,6 +178,9 @@ function woodMaterial(species: Species, texture: string): THREE.ShaderMaterial {
 }
 
 /** One card per plant showing the scan from where the camera stands */
+/** Share of its card that the crown of a plant fills */
+const CROWN = 0.8
+
 function cardMaterial(species: Species): THREE.ShaderMaterial {
   const scan = SCANS[species]
   const m = new THREE.ShaderMaterial({
@@ -184,6 +189,7 @@ function cardMaterial(species: Species): THREE.ShaderMaterial {
       ...lightUniforms(),
       uNear: near[species],
       uHalf: { value: scan.half },
+      uWall: wallAt,
       uCentre: { value: new THREE.Vector3(...scan.centre) },
       tColour: { value: photoTexture(`/textures/pohon/${species}_warna.webp`, true, false, 2) },
       tShape: { value: photoTexture(`/textures/pohon/${species}_arah.webp`, false, false, 2) },
@@ -192,7 +198,7 @@ function cardMaterial(species: Species): THREE.ShaderMaterial {
     vertexShader: /* glsl */ `
       ${LAMP_VERTEX}
       attribute vec4 aPlace, aInfo; attribute float aTurn;
-      uniform float uHalf, uNear, uWind; uniform vec3 uCentre;
+      uniform float uHalf, uNear, uWind, uWall; uniform vec3 uCentre;
       varying vec2 vA, vB, vC; varying vec3 vRay;
       flat varying vec2 vCa, vCb, vCc; flat varying vec3 vW, vRight, vUp, vTo; flat varying vec4 vInfo; flat varying float vFade;
       const float V = ${VIEWS.toFixed(1)};
@@ -235,7 +241,7 @@ function cardMaterial(species: Species): THREE.ShaderMaterial {
           vLamp = lampsAt(aPlace.xz, position.y * 0.5 + 0.5);
         #endif
         gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
-        if (vFade > 0.999) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        if (vFade > 0.999 || mid.z + uHalf * s * ${CROWN} > uWall) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       }`,
     fragmentShader: /* glsl */ `
       uniform sampler2D tColour, tShape; uniform vec3 uTone;
@@ -417,9 +423,13 @@ export class ScanForest {
     this.stands.push({ species, rows, info, leaves, wood, nearInfo, lamps: lampAll && { all: lampAll, town: nearTown, park: nearPark } })
   }
 
-  /** Swaps the cards around the camera for real trees; call right before the place is drawn */
-  update(camera: THREE.PerspectiveCamera, time: number) {
+  /**
+   * Swaps the cards around the camera for real trees; call right before the place is drawn.
+   * @param wall only what lies north of this line across z is drawn
+   */
+  update(camera: THREE.PerspectiveCamera, time: number, wall = 1e9) {
     wind.value = time
+    wallAt.value = wall
     const eye = camera.position
     camera.getWorldDirection(this.ahead)
     this.side.set(-this.ahead.z, 0, this.ahead.x).normalize()
@@ -434,6 +444,7 @@ export class ScanForest {
         const dz = s.rows[r + 2] - eye.z
         if (dx > limit || dx < -limit || dz > limit || dz < -limit) continue
         const size = s.rows[r + 4]
+        if (s.rows[r + 2] + scan.half * size * CROWN > wall) continue
         const d = Math.hypot(dx, s.rows[r + 1] + scan.centre[1] * size - eye.y, dz)
         if (d > limit) continue
         // Beside or behind the picture; above and below stay, the pool mirrors them
