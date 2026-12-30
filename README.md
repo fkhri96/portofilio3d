@@ -53,11 +53,9 @@ Di Boyolali, Simpang Siaga, dan Kelok 9, bangunannya tersusun sedikit demi sedik
 | Asisten Belajar AI | Meringkas PDF, artikel, video YouTube, dan rekaman suara, lengkap dengan nomor halaman sumber | Next.js, Supabase, Gemini API | [Demo](https://asistenael.vercel.app/) · [Kode](https://github.com/fkhri96/asisten_ael) |
 | Ael Store | Toko top-up game dengan OTP email dan pembayaran Midtrans | Laravel, React, MySQL | |
 | Treasure Hunting | Game Roblox hasil kolaborasi, saya ikut membangun map-nya | Roblox Studio, Luau | |
-| Kampung Pancing & Tani | Game simulator memancing dan bertani bertema Nusantara | Roblox Studio, Luau, Rojo | [Kode](https://github.com/fkhri96/kampun-pancing-dan-tani-roblox) |
 | Lapor Desa | Pengumuman, layanan online, dan pengaduan warga Desa Cepogo | Laravel, MySQL, Bootstrap | |
 | Catatan Guru | Jurnal kegiatan mengajar untuk guru | Laravel, MySQL, Bootstrap | |
 | Eduscape Kampus | Aplikasi perkuliahan untuk admin, dosen, dan mahasiswa | Laravel, PHP, Blade | [Kode](https://github.com/fkhri96/eduscape-kampus) |
-| Hand Effects | Efek visual yang mengikuti gerakan jari lewat kamera | Python, OpenCV, MediaPipe | [Kode](https://github.com/fkhri96/hand_effects) |
 
 ## Dibuat dengan
 

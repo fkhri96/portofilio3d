@@ -16,6 +16,8 @@ const FILTERS: { id: 'all' | ProjectCategory; label: string }[] = [
   { id: 'game', label: 'Game Roblox' },
 ]
 
+const numberOf = (project: Project) => String(PROFILE.projects.indexOf(project) + 1).padStart(2, '0')
+
 /** The project's own screenshot, or its name set large when there is no picture of it */
 function ProjectMedia({ project, shot, small = false }: { project: Project; shot?: ProjectShot; small?: boolean }) {
   const [failed, setFailed] = useState(false)
@@ -137,7 +139,7 @@ export function ProjectDrawer({ open, initialProjectId, onClose }: ProjectDrawer
               <div className="detail-body">
                 <div className="card__meta">
                   <span className="eyebrow-inline">
-                    {selected.number} · {selected.kind}
+                    {numberOf(selected)} · {selected.kind}
                   </span>
                   <span className="badge">{selected.badge}</span>
                 </div>
@@ -222,7 +224,7 @@ export function ProjectDrawer({ open, initialProjectId, onClose }: ProjectDrawer
                   </div>
                   <div className="p-card__body">
                     <div className="card__meta">
-                      <span className="mono-dim">{project.number} · {project.kind}</span>
+                      <span className="mono-dim">{numberOf(project)} · {project.kind}</span>
                       <span className="badge">{project.badge}</span>
                     </div>
                     <h3>{project.title}</h3>

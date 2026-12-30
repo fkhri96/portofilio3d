@@ -14,7 +14,8 @@ export interface LayerItem {
 
 export interface Project {
   id: string
-  number: string
+  /** Kept off the site until there are pictures of it; the row of phones needs a block of stone for every one that is not */
+  hidden?: boolean
   title: string
   kind: string
   category: ProjectCategory
@@ -121,10 +122,9 @@ export const PROFILE = {
     { value: '2026', label: 'Universitas Boyolali', note: 'S1 Teknik Informatika' },
   ],
 
-  projects: [
+  projects: ([
     {
       id: 'absensi-kampus',
-      number: '01',
       title: 'Absensi Kampus',
       kind: 'Sistem Informasi · Presensi QR',
       category: 'si',
@@ -165,7 +165,6 @@ export const PROFILE = {
     },
     {
       id: 'asisten-belajar-ai',
-      number: '02',
       title: 'Asisten Belajar AI',
       kind: 'Web App · AI',
       category: 'ai',
@@ -206,7 +205,6 @@ export const PROFILE = {
     },
     {
       id: 'ael-store',
-      number: '03',
       title: 'Ael Store',
       kind: 'Web App · Top-Up Otomatis',
       category: 'web',
@@ -235,7 +233,6 @@ export const PROFILE = {
     },
     {
       id: 'treasure-hunting',
-      number: '04',
       title: 'Treasure Hunting',
       kind: 'Game · Roblox · Kolaborasi',
       category: 'game',
@@ -263,7 +260,7 @@ export const PROFILE = {
     },
     {
       id: 'kampung-pancing',
-      number: '05',
+      hidden: true,
       title: 'Kampung Pancing & Tani',
       kind: 'Game · Roblox Studio',
       category: 'game',
@@ -283,7 +280,6 @@ export const PROFILE = {
     },
     {
       id: 'lapor-desa',
-      number: '06',
       title: 'Lapor Desa',
       kind: 'Sistem Informasi · Desa Cepogo',
       category: 'si',
@@ -313,7 +309,6 @@ export const PROFILE = {
     },
     {
       id: 'catatan-guru',
-      number: '07',
       title: 'Catatan Guru',
       kind: 'Web App · Pendidikan',
       category: 'web',
@@ -349,7 +344,6 @@ export const PROFILE = {
     },
     {
       id: 'eduscape-kampus',
-      number: '08',
       title: 'Eduscape Kampus',
       kind: 'Sistem Informasi · Kampus',
       category: 'si',
@@ -381,7 +375,7 @@ export const PROFILE = {
     },
     {
       id: 'hand-effects',
-      number: '09',
+      hidden: true,
       title: 'Hand Effects',
       kind: 'Eksperimen · Computer Vision',
       category: 'ai',
@@ -399,7 +393,7 @@ export const PROFILE = {
       repo: 'https://github.com/fkhri96',
       badge: 'Eksperimen',
     },
-  ] as Project[],
+  ] as Project[]).filter((p) => !p.hidden),
 
   skillGates: [
     {

@@ -22,7 +22,7 @@ const TAN = Math.tan(degToRad(FOV / 2))
 
 const rgb = (r: number, g: number, b: number) => new THREE.Color().setRGB(r, g, b)
 
-/** The stone at the pool of Baburai with nine blocks of andesite, out of which the phones rise, seen from close by. */
+/** The stone at the pool of Baburai with blocks of andesite, out of which the phones rise, seen from close by. */
 export class HandsetStage {
   readonly scene = new THREE.Scene()
   readonly camera = new THREE.PerspectiveCamera(FOV, 1, 0.02, 40)
@@ -88,7 +88,7 @@ export class HandsetStage {
     })
 
     const fern = fernClump(0.17, 3)
-    fern.position.set(0.46, -0.012, -0.12)
+    fern.position.set(0.37, -0.012, -0.11)
     table.add(fern)
 
     // Most of the light comes down the gorge from above the falls
