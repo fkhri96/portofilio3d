@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { planGlsl, type GroundPlan } from './GroundPlan'
 import { PARK_GLSL, park } from './Park'
 import { PANE_ATTRIBUTES, PANE_VARYINGS, ROOM_NEAR_GLSL } from './Windows'
 
@@ -29,9 +30,11 @@ export function photoTexture(url: string, srgb: boolean, tile = true, aniso = 8,
   return t
 }
 
-interface SurfaceSpec {
+export interface SurfaceSpec {
   /** Texture basename in /textures/pbr (or absolute path without suffix) */
   tex?: string
+  /** How often the photo repeats where the model's own coordinates count one */
+  repeat?: number
   color?: [number, number, number]
   roughness?: number
   metalness?: number
@@ -54,7 +57,7 @@ const SURFACES: Record<string, SurfaceSpec> = {
   pavers: { tex: 'pavement_02', roughness: 0.88 },
   concrete: { tex: 'concrete_wall_008', roughness: 0.9 },
   lattice: { tex: '/textures/boyolali/kisi', roughness: 0.8 },
-  scale: { tex: '/textures/boyolali/sisik', roughness: 0.78, normal: 1.4 },
+  scale: { tex: '/textures/boyolali/sisik_putih', roughness: 0.78, normal: 1.4 },
   kerb_putih: { color: [0.72, 0.72, 0.69], roughness: 0.8 },
   kerb_hitam: { color: [0.03, 0.03, 0.032], roughness: 0.75 },
   besi: { color: [0.02, 0.02, 0.023], roughness: 0.5, metalness: 0.4 },
@@ -164,9 +167,12 @@ const SURFACES: Record<string, SurfaceSpec> = {
 const texPath = (name: string, kind: 'diff' | 'nor') =>
   `${name.startsWith('/') ? name : `/textures/pbr/${name}`}_${kind}.webp`
 
-/** PBR material fed by photographed CC0 surfaces (Poly Haven) under the names used in Blender. */
-export function surfaceMaterial(name: string): THREE.MeshStandardMaterial {
-  const spec = SURFACES[name.replace(/^BYL_/, '')] ?? { color: [0.5, 0.5, 0.5] }
+/**
+ * PBR material fed by photographed CC0 surfaces (Poly Haven) under the names used in Blender. `own` is what a place
+ * wears instead of the shared surface of that name.
+ */
+export function surfaceMaterial(name: string, own?: SurfaceSpec): THREE.MeshStandardMaterial {
+  const spec = own ?? SURFACES[name.replace(/^BYL_/, '')] ?? { color: [0.5, 0.5, 0.5] }
   const m = new THREE.MeshStandardMaterial({
     name,
     roughness: spec.roughness ?? 0.8,
@@ -174,8 +180,8 @@ export function surfaceMaterial(name: string): THREE.MeshStandardMaterial {
   })
   if (spec.color) m.color.setRGB(...spec.color)
   if (spec.tex) {
-    m.map = photoTexture(texPath(spec.tex, 'diff'), true)
-    m.normalMap = photoTexture(texPath(spec.tex, 'nor'), false)
+    m.map = photoTexture(texPath(spec.tex, 'diff'), true, true, 8, spec.repeat)
+    m.normalMap = photoTexture(texPath(spec.tex, 'nor'), false, true, 8, spec.repeat)
     m.normalScale.setScalar(spec.normal ?? 1)
   }
   if (spec.macro) m.userData.macro = true
@@ -191,7 +197,7 @@ export const nightfall = { value: 0 }
  * from the lamps of the park, that comes on where the park has been switched on.
  */
 export type BakeSource =
-  | { kind: 'map'; texture: THREE.Texture; channel: 0 | 1; range?: number; late?: { texture: THREE.Texture; range: number } }
+  | { kind: 'map'; texture: THREE.Texture; channel: 0 | 1; range?: number; late?: { texture: THREE.Texture; range: number }; plan?: GroundPlan }
   | { kind: 'vertex'; range?: number; late?: number }
   | { kind: 'constant'; value: number }
 
@@ -216,9 +222,10 @@ export function applyBakedLight(m: THREE.MeshStandardMaterial, src: BakeSource):
   const late = lateMap?.range ?? lateVertex
   if (lateMap) lateMap.texture.channel = lateMap.texture.channel || (src.kind === 'map' ? src.channel : 0)
   if (src.kind === 'vertex') m.vertexColors = !night
+  const plan = src.kind === 'map' ? src.plan : undefined
   const early =
     src.kind === 'map'
-      ? `texture2D(lightMap, vLightMapUv).rgb * ${range.toFixed(2)}`
+      ? `${plan ? `planLight(lightMap, (${HERE}).xz)` : 'texture2D(lightMap, vLightMapUv).rgb'} * ${range.toFixed(2)}`
       : src.kind === 'vertex'
         ? `${night ? 'vEarly' : 'vec3(1.0)'} * ${range.toFixed(2)}`
         : `vec3(${src.value.toFixed(3)})`
@@ -238,6 +245,8 @@ export function applyBakedLight(m: THREE.MeshStandardMaterial, src: BakeSource):
     : macro
 
   m.onBeforeCompile = (shader) => {
+    if (plan) shader.fragmentShader = `${planGlsl(plan)}\n${shader.fragmentShader}`
+    if (plan?.plot) shader.uniforms.uStands = plan.plot.stands
     if (late) {
       shader.uniforms.uPark = park
       if (lateMap) shader.uniforms.tLate = { value: lateMap.texture }
@@ -273,7 +282,7 @@ export function applyBakedLight(m: THREE.MeshStandardMaterial, src: BakeSource):
     )
   }
   const macroKey = `${m.userData.macro ? 'macro' : ''}${grey ?? ''}`
-  m.customProgramCacheKey = () => `baked:${src.kind}:${src.kind === 'constant' ? src.value : `${range}:${late ?? ''}:${night}`}:${macroKey}`
+  m.customProgramCacheKey = () => `baked:${src.kind}${plan ? ':denah' : ''}:${src.kind === 'constant' ? src.value : `${range}:${late ?? ''}:${night}`}:${macroKey}`
   return m
 }
 

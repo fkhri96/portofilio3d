@@ -12,14 +12,17 @@ import {
   photoTexture,
   surfaceMaterial,
   type BakeSource,
+  type SurfaceSpec,
 } from '../world/PhotoAssets'
 import { makeRoomForCopy } from '../world/copyRoom'
 import { assemble, cutIntoPieces, workingDrawing, type AssemblyUniforms } from '../world/Assembly'
 import type { Band } from '../world/cut.worker'
+import type { GroundPlan } from '../world/GroundPlan'
 import { createFarLand } from '../world/FarLand'
 import { PHOTO_TONE, setHour, withAir, type Hour } from '../world/Hour'
 import { plantFerns } from '../world/PhotoNature'
 import { PhotoSky } from '../world/PhotoSky'
+import { plantPalms, type Palm } from '../world/Palms'
 import { plantTrees, setWindTime, type TreeKind, type TreePlacement } from '../world/PhotoTrees'
 import { PLANT, ScanForest, type Species } from '../world/ScanTrees'
 
@@ -48,6 +51,8 @@ export interface Lightmap {
   range?: number
   /** Second layer that comes on with the lamps of the park */
   late?: { url: string; range: number }
+  /** The picture is a plan of the ground: every point finds its light by where it lies */
+  plan?: GroundPlan
 }
 
 /** `[highest piece, from, to]` in construction time; a negative time leaves that height out */
@@ -70,6 +75,8 @@ export interface BuildPlan {
     bands: readonly BandSpec[]
     /** Draws the structural wall behind the cladding, in brick or cement */
     core?: 'bata' | 'semen'
+    /** All materials rise by one height, so nothing on top arrives before what carries it */
+    together?: boolean
   }[]
   /** Outlines drawn before anything stands: hard edges longer than `step`, or contours `step` metres apart */
   drawing: readonly { owners: readonly string[]; mode: 'edges' | 'contour'; step: number }[]
@@ -115,7 +122,7 @@ export interface WorldFiles {
 
 const LAMPS = /^BYL_(lampu|lampu_kaca)$/
 
-type PlantFile = Partial<Record<Species, number[]>> & {
+type PlantFile = Partial<Record<Species | Palm, number[]>> & {
   lama?: Partial<Record<TreeKind | 'Pakis', number[]>>
   /** Light of the lamps on every plant: r, g, b from the town, then from the park */
   cahaya?: Partial<Record<Species, number[]>>
@@ -208,7 +215,7 @@ export abstract class BakedWorld {
     if (this.farGround) this.scene.add(this.buildFarGround())
 
     const layout: Partial<Record<TreeKind, TreePlacement[]>> = {}
-    const { lama = {}, cahaya, ...scanned } = layoutRaw
+    const { lama = {}, cahaya, palemA, palemB, palemC, ...scanned } = layoutRaw
     for (const [kind, flat] of Object.entries(lama) as [TreeKind | 'Pakis', number[]][]) {
       const rows: TreePlacement[] = []
       const skip = this.isMobile && kind === 'Pakis' ? 2 : 1
@@ -219,7 +226,8 @@ export abstract class BakedWorld {
       else layout[kind] = rows
     }
     await turn()
-    this.scene.add(await plantTrees(layout, { cell: 60, barkFar: 130 }))
+    if (Object.keys(layout).length) this.scene.add(await plantTrees(layout, { cell: 60, barkFar: 130 }))
+    if (palemA) this.scene.add(await plantPalms({ palemA, palemB, palemC }))
     this.forest = await ScanForest.plant(scanned, this.isMobile, cahaya)
     this.scene.add(this.forest.group)
     await turn()
@@ -390,6 +398,12 @@ export abstract class BakedWorld {
     for (const part of build.plan.parts) {
       const bands: Band[] = part.bands.map(([top, start, end]) => ({ top, start, end }))
       const looks = new Map<string, THREE.Material>()
+      let rise: [number, number] | undefined
+      if (part.together) {
+        const all = new THREE.Box3()
+        for (const { mesh } of of(part.owners)) all.union(new THREE.Box3().setFromBufferAttribute(mesh.geometry.attributes.position as THREE.BufferAttribute))
+        rise = [all.min.y, all.max.y]
+      }
       for (const { owner, mesh } of of(part.owners)) {
         const name = (mesh.material as THREE.Material).name
         const lm = this.files.lightmaps[owner]
@@ -402,7 +416,7 @@ export abstract class BakedWorld {
         }
         const material = look
         jobs.push(
-          cutIntoPieces(mesh.geometry as THREE.BufferGeometry, [part.cell[0], part.cell[1]], bands).then((g) => {
+          cutIntoPieces(mesh.geometry as THREE.BufferGeometry, [part.cell[0], part.cell[1]], bands, rise).then((g) => {
             const piece = new THREE.Mesh(g, material)
             // Pieces travel outside the finished outline
             piece.frustumCulled = false
@@ -554,6 +568,11 @@ export abstract class BakedWorld {
     return m
   }
 
+  /** What a surface wears here instead of the shared one of that name */
+  protected wear(_name: string): SurfaceSpec | undefined {
+    return undefined
+  }
+
   /** A finished, light-baked material under one of the library's names; null uses the library */
   protected surface(_name: string, _lm: Lightmap | undefined): THREE.MeshStandardMaterial | null {
     return null
@@ -562,7 +581,7 @@ export abstract class BakedWorld {
   private buildMaterial(name: string, lm: Lightmap | undefined, mode: string, owner: string): THREE.Material {
     const own = this.surface(name, lm)
     if (own) return own
-    const m = surfaceMaterial(name)
+    const m = surfaceMaterial(name, this.wear(name))
     this.adjust(name, m)
     const lit = glowOf(name)
     if (mode === 'live') {
@@ -577,6 +596,7 @@ export abstract class BakedWorld {
           channel: lm.channel,
           range: lm.range,
           late: lm.late && { texture: photoTexture(lm.late.url, true, false, 4), range: lm.late.range },
+          plan: lm.plan,
         }
       : { kind: 'vertex', range, late }
     applyBakedLight(m, src)

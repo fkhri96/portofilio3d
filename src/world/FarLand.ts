@@ -6,8 +6,8 @@ import { photoTexture } from './PhotoAssets'
  * Farmland out to the mountains: plots of rice in every stage of the season, dark bunds between them, some flooded
  * and mirroring the sky. Close to the modelled ground it is plain grass, so the two meet without an edge.
  */
-export function createFarLand(y: number, opts: { size?: number; grassTo?: number; tone?: readonly [number, number, number]; wet?: number } = {}): THREE.Mesh {
-  const { size = 7000, grassTo = 150, tone = [1, 1, 1], wet = 0.2 } = opts
+export function createFarLand(y: number, opts: { size?: number; grassTo?: number; tone?: readonly [number, number, number]; wet?: number; lawn?: string } = {}): THREE.Mesh {
+  const { size = 7000, grassTo = 150, tone = [1, 1, 1], wet = 0.2, lawn } = opts
   const g = new THREE.PlaneGeometry(size, size)
   g.rotateX(-Math.PI / 2)
   const m = new THREE.ShaderMaterial({
@@ -19,7 +19,7 @@ export function createFarLand(y: number, opts: { size?: number; grassTo?: number
       uAirColor: hour.uAirColor,
       uAirGlow: hour.uAirGlow,
       uAirK: hour.uAirK,
-      tGrass: { value: photoTexture('/textures/pbr/leafy_grass_diff.webp', true) },
+      tGrass: { value: photoTexture(lawn ?? '/textures/pbr/leafy_grass_diff.webp', true) },
       uGrassTo: { value: grassTo },
       uTone: { value: new THREE.Vector3(...tone) },
       uWet: { value: wet },
@@ -46,7 +46,7 @@ export function createFarLand(y: number, opts: { size?: number; grassTo?: number
         vec2 p = vWorld.xz;
         float near = 1.0 - smoothstep(uGrassTo, uGrassTo + 60.0, length(p));
         vec3 grass = texture2D(tGrass, p / 7.0).rgb * 0.55 + texture2D(tGrass, p / 31.0 + 0.3).rgb * 0.45;
-        grass *= vec3(0.80, 0.90, 0.58);
+        grass *= ${lawn ? 'vec3(1.0)' : 'vec3(0.80, 0.90, 0.58)'};
 
         // Blocks of plots follow the land: each block has its own direction
         vec2 q = p + 40.0 * (vec2(vnoise(p * 0.0031), vnoise(p * 0.0031 + 17.0)) - 0.5);

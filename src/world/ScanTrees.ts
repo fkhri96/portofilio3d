@@ -8,13 +8,17 @@ import { gltfLoader, photoTexture } from './PhotoAssets'
  * thinned-out wood. Further away each one is a single card that shows the scan from the nearest of 64 directions,
  * lit in the shader, so a whole rainforest costs a few draw calls.
  */
-export const SPECIES = ['beringin', 'rimba', 'kota', 'semak'] as const
+export const SPECIES = ['beringin', 'rimba', 'kota', 'semak', 'flamboyan'] as const
 export type Species = (typeof SPECIES)[number]
 
 /** Numbers per plant: x, y, z, turn, scale, share of the sun, share of the sky */
 export const PLANT = 7
 
 interface Scan {
+  /** Uses the scan of another species */
+  as?: 'beringin' | 'rimba' | 'kota' | 'semak'
+  /** Colour of the flowers at the ends of the branches */
+  bloom?: readonly [number, number, number]
   /** Half the side of one picture and the point it is centred on, in scan units (three.js axes) */
   half: number
   centre: readonly [number, number, number]
@@ -30,7 +34,10 @@ const SCANS: Record<Species, Scan> = {
   rimba: { half: 2.664, centre: [0.07, 2.125, 0.932], near: 40, most: 34, tone: [0.68, 0.98, 0.9], wood: ['kulit_rimba', 'ranting'] },
   kota: { half: 2.561, centre: [0.145, 2.383, 0.781], near: 40, most: 30, tone: [0.92, 1.02, 0.86], wood: ['ranting_kota', 'kulit_kota'] },
   semak: { half: 1.291, centre: [0.039, 1.169, 0.144], near: 17, most: 80, tone: [0.62, 0.86, 0.62], wood: ['ranting'] },
+  // The scanned jacaranda has the shape and the feathered leaves of a flamboyant tree
+  flamboyan: { as: 'kota', bloom: [0.4, 0.072, 0.03], half: 2.561, centre: [0.145, 2.383, 0.781], near: 40, most: 4, tone: [0.92, 1.02, 0.8], wood: ['ranting_kota', 'kulit_kota'] },
 }
+const pictureOf = (s: Species) => SCANS[s].as ?? s
 
 /** Pictures per side of a sheet */
 const VIEWS = 8
@@ -43,10 +50,13 @@ const near: Record<Species, { value: number }> = {
   rimba: { value: SCANS.rimba.near },
   kota: { value: SCANS.kota.near },
   semak: { value: SCANS.semak.near },
+  flamboyan: { value: SCANS.flamboyan.near },
 }
 
-const COMMON = /* glsl */ `
+export const COMMON = /* glsl */ `
   float grain(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+  /** Share of a pixel a fading plant still covers: four steps of the antialiasing, with noise only between them */
+  float partOf(float fade) { return clamp(floor(fade * 4.0 + grain(gl_FragCoord.xy)) * 0.25, 0.0, 1.0); }
   /** Coverage that stays the same however small the picture gets, with a one-pixel edge */
   float cover(float a, vec2 texel, float cut) {
     float mip = max(0.0, 0.5 * log2(max(dot(dFdx(texel), dFdx(texel)), dot(dFdy(texel), dFdy(texel)))));
@@ -55,6 +65,20 @@ const COMMON = /* glsl */ `
   }
   /** Every plant leans a little to yellow or blue, and to light or dark */
   vec3 tintOf(vec2 t) { return (0.80 + 0.42 * t.x) * vec3(0.88 + 0.30 * t.y, 1.0, 1.10 - 0.34 * t.y); }`
+
+/** Flowers sit in clusters where the crown is open; `at` runs over the picture, `own` differs from spray to spray */
+const bloomGlsl = (species: Species) => {
+  const colour = SCANS[species].bloom
+  if (!colour) return ''
+  return /* glsl */ `
+  float spot(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); vec4 h = fract(sin(vec4(dot(i, vec2(12.9, 78.2)), dot(i + vec2(1, 0), vec2(12.9, 78.2)), dot(i + vec2(0, 1), vec2(12.9, 78.2)), dot(i + 1.0, vec2(12.9, 78.2)))) * 43758.5); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }
+  vec3 flowers(vec3 leaf, vec2 at, float own, float open) {
+    float where = spot(at * 11.0) * 0.6 + spot(at * 31.0) * 0.4;
+    float full = smoothstep(0.50, 0.62, where + 0.34 * (open - 0.55) + 0.30 * (own - 0.5));
+    float light = 0.45 + 0.55 * clamp(leaf.g / 0.12, 0.0, 1.6);
+    return mix(leaf, vec3(${colour.map((v) => v.toFixed(3)).join(', ')}) * mix(vec3(1.0), vec3(1.12, 1.9, 1.1), spot(at * 7.0 + 3.0)) * light, full * 0.92);
+  }`
+}
 
 /** Light of the lamps around each plant: from the town all night, from the park once it is on; crowns catch it from below */
 const LAMP_VERTEX = /* glsl */ `
@@ -71,7 +95,7 @@ const LAMP_FRAGMENT = /* glsl */ `
     vec3 lampLight(vec3 n, float open) { return vec3(0.0); }
   #endif`
 
-const lightUniforms = () => ({
+export const lightUniforms = () => ({
   uPark: park,
   uSunDir: hour.uSunDir,
   uSunLight: hour.uSunLight,
@@ -114,7 +138,7 @@ function sprayMaterial(species: Species): THREE.ShaderMaterial {
       ...lightUniforms(),
       uNear: near[species],
       uTall: { value: scan.centre[1] },
-      tLeaf: { value: photoTexture(`/textures/pohon/${species}_lembar.webp`, true, false, 4) },
+      tLeaf: { value: photoTexture(`/textures/pohon/${pictureOf(species)}_lembar.webp`, true, false, 4) },
       uTone: { value: new THREE.Vector3(...scan.tone) },
     },
     vertexColors: true,
@@ -127,14 +151,20 @@ function sprayMaterial(species: Species): THREE.ShaderMaterial {
       ${AIR_GLSL}
       ${LEAF_GLSL}
       ${COMMON}
+      ${bloomGlsl(species)}
       ${LAMP_FRAGMENT}
       void main() {
-        if (vFade < 1.0 && grain(gl_FragCoord.xy) >= vFade) discard;
         vec4 t = texture2D(tLeaf, vTex);
         float a = cover(t.a, vTex * vec2(textureSize(tLeaf, 0)), 0.42);
+        #ifdef HALUS
+          a *= partOf(vFade);
+        #else
+          if (vFade < 1.0 && grain(gl_FragCoord.xy) >= vFade) discard;
+        #endif
         if (a < 0.03) discard;
         vec3 eye = -normalize(vRay);
         vec3 c = t.rgb * uTone * tintOf(vInfo.xy) * (0.82 + 0.36 * vLeaf.g);
+        ${scan.bloom ? 'c = flowers(c, vTex * 4.0, vLeaf.g, vLeaf.r);' : ''}
         vec3 n = normalize(vN);
         vec3 lamps = lampLight(n, vLeaf.r);
         c = c * (leafLight(n, eye, vLeaf.r, vInfo.zw) + lamps) + lamps * 0.045 * vLeaf.r;
@@ -148,7 +178,7 @@ function sprayMaterial(species: Species): THREE.ShaderMaterial {
 }
 
 function woodMaterial(species: Species, texture: string): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
+  const m = new THREE.ShaderMaterial({
     name: `kayu_${species}`,
     uniforms: {
       ...lightUniforms(),
@@ -167,14 +197,22 @@ function woodMaterial(species: Species, texture: string): THREE.ShaderMaterial {
       ${COMMON}
       ${LAMP_FRAGMENT}
       void main() {
-        if (vFade < 1.0 && grain(gl_FragCoord.xy) >= vFade) discard;
+        float a = 1.0;
+        #ifdef HALUS
+          a = partOf(vFade);
+          if (a < 0.03) discard;
+        #else
+          if (vFade < 1.0 && grain(gl_FragCoord.xy) >= vFade) discard;
+        #endif
         vec3 n = normalize(vN);
         vec3 light = uSunLight * vInfo.z * 0.7 * max(dot(n, uSunDir), 0.0) + mix(uGroundLight, uSkyLight, n.y * 0.5 + 0.5) * vInfo.w * 0.6 + lampLight(n, 0.8);
-        gl_FragColor = vec4(throughAir(texture2D(tBark, vTex).rgb * light, vRay), 1.0);
+        gl_FragColor = vec4(throughAir(texture2D(tBark, vTex).rgb * light, vRay), a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
   })
+  m.alphaToCoverage = true
+  return m
 }
 
 /** One card per plant showing the scan from where the camera stands */
@@ -191,8 +229,8 @@ function cardMaterial(species: Species): THREE.ShaderMaterial {
       uHalf: { value: scan.half },
       uWall: wallAt,
       uCentre: { value: new THREE.Vector3(...scan.centre) },
-      tColour: { value: photoTexture(`/textures/pohon/${species}_warna.webp`, true, false, 2) },
-      tShape: { value: photoTexture(`/textures/pohon/${species}_arah.webp`, false, false, 2) },
+      tColour: { value: photoTexture(`/textures/pohon/${pictureOf(species)}_warna.webp`, true, false, 2) },
+      tShape: { value: photoTexture(`/textures/pohon/${pictureOf(species)}_arah.webp`, false, false, 2) },
       uTone: { value: new THREE.Vector3(...scan.tone) },
     },
     vertexShader: /* glsl */ `
@@ -251,18 +289,24 @@ function cardMaterial(species: Species): THREE.ShaderMaterial {
       ${AIR_GLSL}
       ${LEAF_GLSL}
       ${COMMON}
+      ${bloomGlsl(species)}
       ${LAMP_FRAGMENT}
       /** Keeps the neighbouring pictures out, however blurred the sheet gets */
       float inside(vec2 q, vec2 px) { vec2 e = min(q, 1.0 - q) - 0.004; return smoothstep(0.0, 1.0, min(e.x, e.y) / (1.6 * max(px.x, px.y) + 0.004)); }
       vec2 onSheet(vec2 cell, vec2 q) { q = (cell + clamp(q, 0.004, 0.996)) / ${VIEWS.toFixed(1)}; return vec2(q.x, 1.0 - q.y); }
       void main() {
-        if (vFade > 0.0 && grain(gl_FragCoord.xy) < vFade) discard;
+        #ifndef HALUS
+          if (vFade > 0.0 && grain(gl_FragCoord.xy) < vFade) discard;
+        #endif
         vec2 qa = onSheet(vCa, vA), qb = onSheet(vCb, vB), qc = onSheet(vCc, vC);
         vec4 a = texture2D(tColour, qa), b = texture2D(tColour, qb), c = texture2D(tColour, qc);
         vec2 px = fwidth(vA);
         vec3 k = vW * vec3(a.a * inside(vA, px), b.a * inside(vB, px), c.a * inside(vC, px));
         float sum = k.x + k.y + k.z;
         float cov = cover(sum, vA * float(textureSize(tColour, 0).x) / ${VIEWS.toFixed(1)}, 0.36);
+        #ifdef HALUS
+          cov *= partOf(1.0 - vFade);
+        #endif
         if (cov < 0.03) discard;
         k /= max(sum, 1e-3);
         vec3 col = a.rgb * k.x + b.rgb * k.y + c.rgb * k.z;
@@ -273,6 +317,7 @@ function cardMaterial(species: Species): THREE.ShaderMaterial {
         // Only leaves take the plant's tint; bark keeps its own colour
         float leaf = smoothstep(0.86, 1.02, col.g / max(col.r, 1e-3));
         col *= mix(vec3(1.0), uTone * tintOf(vInfo.xy), leaf) * (0.62 + 0.42 * open);
+        ${scan.bloom ? 'col = mix(col, flowers(col, vA * 1.2 + vInfo.x, 0.6, open), leaf);' : ''}
         vec3 lamps = lampLight(n, open);
         col = col * (leafLight(n, vTo, open, vInfo.zw) + lamps) + lamps * 0.045 * open * leaf;
         gl_FragColor = vec4(throughAir(col, vRay), cov);
@@ -304,6 +349,7 @@ function loadScans(): Promise<Record<Species, NearParts>> {
       if (m[2] === 'daun') p.leaves = geometry
       else p.wood[Number(m[3])] = geometry
     })
+    for (const s of SPECIES) if (SCANS[s].as) parts[s] = parts[SCANS[s].as!]
     return parts
   })
   return library
@@ -375,6 +421,8 @@ export class ScanForest {
     const lampPair = (count: number) => [0, 1].map(() => new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3))
     const dressed = <M extends THREE.ShaderMaterial>(m: M): M => {
       if (lampAll) m.defines = { ...m.defines, LAMPS: '' }
+      // Phones draw without antialiasing, so there is no part of a pixel to cover
+      if (!mobile) m.defines = { ...m.defines, HALUS: '' }
       return m
     }
     if (lampAll) {

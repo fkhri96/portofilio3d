@@ -8,19 +8,19 @@ const ridge = (name: string, from: number, to: number) => ({ url: `/textures/lan
  * place was baked with (blender/skrip/cahaya.py); skies are Poly Haven photographs, CC0.
  */
 export const HOURS = {
-  /** Ten to five, the sun low in the south-west; the street lamps come on before the visitor leaves */
+  /** Ten to five: low sun over the visitor's left shoulder, long shadows; the street lamps come on before the visitor leaves */
   boyolali: {
     clock: '16.50',
-    dome: '/textures/langit/boyolali.webp',
-    domeRange: 4,
-    ridge: ridge('boyolali', -90, 90),
-    sunDir: towards(218.5, 16),
-    sun: [1.91, 1.51, 0.78],
-    sky: [0.31, 0.342, 0.426],
-    ground: [0.15, 0.14, 0.1],
-    air: { color: [0.5, 0.62, 0.72], glow: [0.75, 0.5, 0.24], clear: 9000, mist: { clear: 620, depth: 9, base: 0 } },
+    dome: '/textures/langit/boyolali_sore.webp',
+    domeRange: 3.45,
+    ridge: { ...ridge('boyolali_sore', -90, 90), range: 1.73 },
+    sunDir: towards(236, 17),
+    sun: [2.005, 1.497, 0.797],
+    sky: [0.237, 0.3, 0.4],
+    ground: [0.19, 0.17, 0.115],
+    air: { color: [0.31, 0.345, 0.385], glow: [0.85, 0.42, 0.1], clear: 15000, mist: { clear: 2600, depth: 14, base: 0 } },
     lamps: 1,
-    exposure: 1.12,
+    exposure: 1.3,
   },
   /** Half past seven in the evening: moon behind broken cloud, Merapi and Merbabu as dark shapes, the town's lamps */
   simpang: {

@@ -29,8 +29,8 @@ function ask(source: THREE.BufferGeometry, job: Job): Promise<PieceResult & Line
 }
 
 /** The same surface cut into pieces that each know where and when they land */
-export async function cutIntoPieces(source: THREE.BufferGeometry, cell: [number, number], bands: Band[]): Promise<THREE.BufferGeometry> {
-  const { source: from, weight, pivot, time } = await ask(source, { kind: 'pieces', cell, bands })
+export async function cutIntoPieces(source: THREE.BufferGeometry, cell: [number, number], bands: Band[], rise?: [number, number]): Promise<THREE.BufferGeometry> {
+  const { source: from, weight, pivot, time } = await ask(source, { kind: 'pieces', cell, bands, rise })
   const count = pivot.length / 3
   const g = new THREE.BufferGeometry()
   for (const [name, attr] of Object.entries(source.attributes)) {

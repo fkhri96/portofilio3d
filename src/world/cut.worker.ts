@@ -19,6 +19,8 @@ export interface PieceJob {
   /** Width and height of one piece in metres */
   cell: [number, number]
   bands: Band[]
+  /** Lowest and highest point of everything that goes up together; without it a surface only knows its own height */
+  rise?: [number, number]
 }
 export interface LineJob {
   kind: 'lines'
@@ -94,7 +96,7 @@ function slabs(poly: Corner[], axis: number, size: number, offset: number): { po
   return out
 }
 
-function pieces({ id, position, index, cell, bands }: PieceJob) {
+function pieces({ id, position, index, cell, bands, rise }: PieceJob) {
   const count = position.length / 3
   const parent = new Uint32Array(count)
   for (let i = 0; i < count; i++) parent[i] = i
@@ -184,8 +186,10 @@ function pieces({ id, position, index, cell, bands }: PieceJob) {
     }
   }
 
-  const low = bands.map((_, i) => (i ? bands[i - 1].top : Math.min(...box.map((q) => (q[1] + q[4]) / 2))))
-  const high = bands.map((b) => Math.min(b.top, Math.max(...box.map((q) => (q[1] + q[4]) / 2))))
+  const foot = rise ? rise[0] : Math.min(...box.map((q) => (q[1] + q[4]) / 2))
+  const crown = rise ? rise[1] : Math.max(...box.map((q) => (q[1] + q[4]) / 2))
+  const low = bands.map((_, i) => (i ? bands[i - 1].top : foot))
+  const high = bands.map((b) => Math.min(b.top, crown))
   const times = box.map((q, p) => {
     const y = (q[1] + q[4]) / 2
     const i = Math.max(0, bands.findIndex((b) => y <= b.top))
