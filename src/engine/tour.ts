@@ -22,7 +22,7 @@ export interface TourPlan {
   views: readonly TourView[]
   /** Metres the visitor may come near and go away */
   reach: readonly [number, number]
-  /** How many times further away an upright screen has to be, to hold the building in its narrow picture */
+  /** How many times further away a phone has to be, to hold the building in its narrow picture */
   upright: number
   /** Lowest and highest view, degrees */
   lift: readonly [number, number]
@@ -185,7 +185,8 @@ export class TourCamera {
         else if (goal.side === most) this.drift = -1
       }
     }
-    const narrow = isPortrait ? plan.upright : 1
+    // A tablet is less narrow than a phone, and steps back less
+    const narrow = 1 + (plan.upright - 1) * clamp((0.85 - window.innerWidth / window.innerHeight) / 0.38, 0, 1)
     const follow = 1 - Math.exp(-dt * (hand.held ? 16 : 3.6))
     now.side += (goal.side - now.side) * follow
     now.lift += (Math.max(goal.lift, this.floor(now.side)) - now.lift) * follow
@@ -210,7 +211,7 @@ export class TourCamera {
     const w = window.innerWidth
     const h = window.innerHeight
     const v = camera.view
-    const [x, y] = isPortrait ? [0, h * 0.2] : [-w * Math.min(0.16, 250 / w), 0]
+    const [x, y] = isPortrait ? [0, h * 0.13] : [-w * Math.min(0.16, 250 / w), 0]
     camera.setViewOffset(w, h, lerp(v?.enabled ? v.offsetX : 0, x, e), lerp(v?.enabled ? v.offsetY : 0, y, e), w, h)
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()

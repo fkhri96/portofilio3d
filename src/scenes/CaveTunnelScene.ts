@@ -418,10 +418,7 @@ export class CaveTunnelScene {
     const h = window.innerHeight
     cam.aspect = w / Math.max(1, h)
     cam.fov = isPortrait ? 74 : 52
-    // The title stands on the left while the cave opens up
-    const titleShift = (1 - smoothstep(t, 0.09, 0.17)) * 0.12
-    if (isPortrait) cam.clearViewOffset()
-    else cam.setViewOffset(w, h, -w * titleShift, 0, w, h)
+    cam.clearViewOffset()
     cam.updateProjectionMatrix()
     lookAround.apply(cam, LOOK)
 

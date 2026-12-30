@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { lookAround } from '../engine/lookAround'
 import { callOuts } from '../film/buildStages'
 import { sunLongitude } from '../film/sun'
+import { makeRoomForCopy } from '../world/copyRoom'
 
 /** Globe radius in scene units; one unit is 63.7 km */
 const R = 100
@@ -410,8 +411,7 @@ export class RouteMapScene {
     cam.fov = isPortrait ? 52 : 38
     cam.near = Math.max(0.05, alt * 0.05)
     cam.far = alt > 40 ? 2400 : 900
-    if (isPortrait) cam.setViewOffset(w, h, 0, h * 0.14, w, h)
-    else cam.setViewOffset(w, h, -w * 0.15, 0, w, h)
+    makeRoomForCopy(cam, -0.15)
     cam.updateProjectionMatrix()
     cam.updateMatrixWorld()
 

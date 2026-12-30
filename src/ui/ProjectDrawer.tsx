@@ -155,6 +155,10 @@ export function ProjectDrawer({ open, initialProjectId, onClose }: ProjectDrawer
                   <p className="body-sm">{selected.solution}</p>
                 </div>
                 <div className="detail-block">
+                  <span className="kicker">Hasil</span>
+                  <p className="body-sm">{selected.result}</p>
+                </div>
+                <div className="detail-block">
                   <span className="kicker">Teknologi</span>
                   <div className="chips">
                     {selected.tech.map((t) => (

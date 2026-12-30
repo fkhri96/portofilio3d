@@ -13,6 +13,7 @@ import {
   surfaceMaterial,
   type BakeSource,
 } from '../world/PhotoAssets'
+import { makeRoomForCopy } from '../world/copyRoom'
 import { assemble, cutIntoPieces, workingDrawing, type AssemblyUniforms } from '../world/Assembly'
 import type { Band } from '../world/cut.worker'
 import { createFarLand } from '../world/FarLand'
@@ -27,14 +28,17 @@ export interface ShotKey {
   pos: THREE.Vector3
   look: THREE.Vector3
   fov: number
+  /** Share of `portraitPull` that is taken here: 0 where something stands right behind the camera */
+  back: number
 }
 
 /** Shots are written in the Blender file's axes (X right, Y back, Z up). */
-export const shot = (t: number, p: [number, number, number], l: [number, number, number], fov: number): ShotKey => ({
+export const shot = (t: number, p: [number, number, number], l: [number, number, number], fov: number, back = 1): ShotKey => ({
   t,
   pos: new THREE.Vector3(p[0], p[2], -p[1]),
   look: new THREE.Vector3(l[0], l[2], -l[1]),
   fov,
+  back,
 })
 
 export interface Lightmap {
@@ -145,6 +149,7 @@ export abstract class BakedWorld {
   protected readonly farGround: boolean = true
   /** How far a narrow phone screen steps back from the subject; 1 keeps the desktop distance */
   protected readonly portraitPull: number = 1
+  private stepBack = 1
 
   private readonly sky: PhotoSky
   protected forest: ScanForest | null = null
@@ -595,6 +600,7 @@ export abstract class BakedWorld {
     const u = (i + THREE.MathUtils.lerp(raw, smooth(raw), 0.35)) / last
     this.posCurve.getPoint(u, this.goalPos)
     this.lookCurve.getPoint(u, this.goalLook)
+    this.stepBack = THREE.MathUtils.lerp(a.back, b.back, smooth(raw))
     this.curPos.lerp(this.goalPos, damp)
     this.curLook.lerp(this.goalLook, damp)
     return THREE.MathUtils.lerp(a.fov, b.fov, raw)
@@ -614,7 +620,7 @@ export abstract class BakedWorld {
     const w = window.innerWidth
     const h = window.innerHeight
     const narrow = THREE.MathUtils.clamp((0.85 - w / h) / 0.38, 0, 1)
-    const pull = 1 + (this.portraitPull - 1) * narrow * (1 - 0.7 * t)
+    const pull = 1 + (this.portraitPull - 1) * this.stepBack * narrow * (1 - 0.7 * t)
     cam.position.copy(this.curPos).sub(this.curLook).multiplyScalar(pull).add(this.curLook)
     cam.position.y = Math.max(cam.position.y, this.curPos.y + (pull - 1) * 2)
     cam.position.addScaledVector(this.side, pointerX * 0.7)
@@ -623,8 +629,7 @@ export abstract class BakedWorld {
 
     cam.fov = isPortrait ? fov + 14 : fov
     const ease = this.captionEase(t)
-    if (isPortrait) cam.setViewOffset(w, h, 0, h * 0.14 * ease, w, h)
-    else cam.setViewOffset(w, h, w * this.captionShift * ease, 0, w, h)
+    makeRoomForCopy(cam, this.captionShift, ease)
     cam.updateProjectionMatrix()
     lookAround.apply(cam, this.look)
     this.guide?.apply(cam, dt, isPortrait)

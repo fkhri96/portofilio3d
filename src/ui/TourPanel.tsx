@@ -37,14 +37,16 @@ export function TourPanel({ onOpenProject }: { onOpenProject: (id: string) => vo
     <section className={`tour ${open ? 'is-on' : ''}`} role="dialog" aria-label={`Tur 3D: ${title}`} aria-hidden={!open}>
       <div className="tour__body">
         <div className="tour__head">
-          <p className="clear-eyebrow">{title}</p>
+          <div className="tour__name" key={`${shown.place}-${shown.stop}`}>
+            <p className="clear-eyebrow">{title}</p>
+            <h2 className="clear-title clear-title--md">{stop.name}</h2>
+          </div>
           <button ref={close} type="button" className="icon-btn" onClick={() => tour.close()} aria-label="Tutup tur">
             <X size={20} />
           </button>
         </div>
 
         <div className="tour__stop" key={`${shown.place}-${shown.stop}`} aria-live="polite" data-lenis-prevent>
-          <h2 className="clear-title clear-title--md">{stop.name}</h2>
           {stop.title !== stop.name && <h3>{stop.title}</h3>}
           <p>{stop.text}</p>
           {stop.detail && <p className="tour__detail">{stop.detail}</p>}

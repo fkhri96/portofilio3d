@@ -6,7 +6,6 @@ import {
   ExternalLink,
   Github,
   MessageCircle,
-  Rotate3d,
 } from 'lucide-react'
 import { Fragment, useState, type ReactNode } from 'react'
 import {
@@ -18,10 +17,8 @@ import {
   whatsappUrl,
   type ProjectPlace,
 } from '../data/profile'
-import { tour } from '../engine/tour'
 import { useJourney, type SegmentId } from '../film/journey'
 import { mapClock } from '../film/sun'
-import type { TourPlace } from '../film/tours'
 import type { Hour } from '../world/Hour'
 import { HOURS } from '../world/hours'
 
@@ -84,23 +81,6 @@ function StageBars({ progress }: { progress: number }) {
   )
 }
 
-/** What the building has come to. A click has that part explained on the building itself. */
-function StageNow({ place, stage, title, lines }: { place: TourPlace; stage: number; title: string; lines: readonly string[] }) {
-  return (
-    <button type="button" className="stage-now stage-now--leads" onClick={() => tour.open(place, stage)}>
-      <strong>
-        {title}
-        <em>
-          <Rotate3d size={16} aria-hidden="true" /> Tur 3D
-        </em>
-      </strong>
-      {lines.map((line) => (
-        <span key={line}>{line}</span>
-      ))}
-    </button>
-  )
-}
-
 const STAGE_NAMES = ['Desain UI', 'Database', 'Backend', 'Frontend', 'Deploy'] as const
 
 const PLACE_NAMES: Record<ProjectPlace, string> = {
@@ -139,7 +119,10 @@ function WorldCaption({
       <div className={`world-shade ${inWorld ? 'is-on' : ''}`} aria-hidden="true" />
       <section className={`cap cap--left cap--clear ${inWorld ? 'is-on' : ''}`} aria-hidden={!inWorld}>
         <p className="clear-eyebrow">
-          Proyek {PROJECT_PLACES.indexOf(place) + 1} dari {PROJECT_PLACES.length} · {PLACE_NAMES[place]} · {PLACE_HOURS[place].clock} WIB
+          <span className="roomy">
+            Proyek {PROJECT_PLACES.indexOf(place) + 1} dari {PROJECT_PLACES.length} ·{' '}
+          </span>
+          {PLACE_NAMES[place]} · {PLACE_HOURS[place].clock} WIB
         </p>
         <h2 className={isInfo ? 'clear-title clear-title--sm' : 'clear-title'}>{project.title}</h2>
 
@@ -148,30 +131,36 @@ function WorldCaption({
             <p className="clear-kind">{project.kind}</p>
             <p className="clear-text">{project.summary}</p>
             {site && <StageBars progress={progress} />}
-            {site && layer && <StageNow key={stage} place={site} stage={stage} title={STAGE_NAMES[stage]} lines={[layer.name, layer.text]} />}
+            {site && layer && (
+              <div className="stage-now" key={stage}>
+                <strong>{STAGE_NAMES[stage]}</strong>
+                <p>{layer.name}</p>
+                <p className="roomy">{layer.text}</p>
+              </div>
+            )}
           </>
         ) : (
-          <div className="clear-story">
-            <h3>Masalah</h3>
-            <p>{project.problem}</p>
-            <h3>Solusi</h3>
-            <p>{project.solution}</p>
-            <h3>Hasil</h3>
-            <p>{project.result}</p>
-            <h3>Teknologi</h3>
-            <p className="clear-tech">{project.tech.join(' · ')}</p>
-
+          <>
+            {/* Where the copy keeps to the foot of the picture, the story is left to the drawer */}
+            <p className="clear-kind clear-kind--short">{project.kind}</p>
+            <div className="clear-story">
+              <h3>Masalah</h3>
+              <p>{project.problem}</p>
+              <h3>Solusi</h3>
+              <p>{project.solution}</p>
+              <h3>Hasil</h3>
+              <p>{project.result}</p>
+              <h3>Teknologi</h3>
+              <p>{project.tech.join(' · ')}</p>
+            </div>
             <div className="btn-row">
               {project.demo && (
                 <a href={project.demo} target="_blank" rel="noopener noreferrer" className="btn btn--primary">
                   Live Demo <ExternalLink size={15} />
                 </a>
               )}
-              <button type="button" className="btn btn--ghost" onClick={() => tour.open(place, 0)}>
-                <Rotate3d size={16} aria-hidden="true" /> Tur 3D
-              </button>
               {project.repo && (
-                <a href={project.repo} target="_blank" rel="noopener noreferrer" className="btn btn--ghost btn--repo">
+                <a href={project.repo} target="_blank" rel="noopener noreferrer" className={`btn btn--ghost ${project.demo ? 'roomy' : ''}`}>
                   <Github size={15} /> Source Code
                 </a>
               )}
@@ -179,21 +168,12 @@ function WorldCaption({
                 Detail &amp; Galeri
               </button>
             </div>
-          </div>
+          </>
         )}
       </section>
     </>
   )
 }
-
-/** What I reach for most, set out like the table of the contact page */
-const MOST_USED: readonly (readonly [string, string])[] = [
-  ['Back-End', 'Laravel'],
-  ['Database', 'MySQL'],
-  ['Frontend', 'React, Next.js, TypeScript, Tailwind CSS'],
-  ['AI', 'Gemini AI'],
-  ['Game', 'Roblox Studio (Luau)'],
-]
 
 /** Copy at the foot of the picture, where the middle belongs to what stands or hangs in it */
 function FootCaption({ on, children }: { on: boolean; children: ReactNode }) {
@@ -209,32 +189,23 @@ function FootCaption({ on, children }: { on: boolean; children: ReactNode }) {
 
 function BridgeCaption({ onOpenProjects }: Pick<CaptionsProps, 'onOpenProjects'>) {
   const local = useJourney((s) => (s.segment === 'bridge' ? s.local : -1))
-  const introActive = local >= 0.02 && local <= 0.12
+  const opening = local <= 0.125
   const gates = PROFILE.skillGates
   const gate = gates[gateAhead(Math.max(0, local), gates.length)]
 
   return (
-    <>
-      <div className={`world-shade ${introActive ? 'is-on' : ''}`} aria-hidden="true" />
-      <section className={`cap cap--left cap--skills ${introActive ? 'is-on' : ''}`} aria-hidden={!introActive}>
-        <h2 className="contact-giant">
-          Skill &amp;{' '}
-          <br />
-          <span className="text-blue">Tech Stack</span>
-        </h2>
-        <p className="clear-kind">Yang paling sering saya pakai</p>
-        <dl className="contact-table">
-          {MOST_USED.map(([group, tools]) => (
-            <div key={group}>
-              <dt>{group}</dt>
-              <dd>{tools}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-
-      {/* The slab itself names the tools; this tells what they are for and where I have used them */}
-      <FootCaption on={local > 0.13 && local <= 0.94}>
+    <FootCaption on={local > 0.02 && local <= 0.94}>
+      {opening ? (
+        <div className="foot__words" key="opening">
+          <h2 className="foot__title">
+            Skill &amp; <span className="text-blue">Tech Stack</span>
+          </h2>
+          <p>
+            Paling sering saya pakai: Laravel, React, Next.js, TypeScript, MySQL, Tailwind CSS, Gemini AI, dan Roblox Studio (Luau).
+          </p>
+        </div>
+      ) : (
+        /* The slab itself names the tools; this tells what they are for and where I have used them */
         <div className="foot__words" key={gate.id}>
           <p className="clear-eyebrow">{gate.title}</p>
           <h2>{gate.subtitle}</h2>
@@ -250,15 +221,15 @@ function BridgeCaption({ onOpenProjects }: Pick<CaptionsProps, 'onOpenProjects'>
             ))}
           </p>
         </div>
-        <div className="stage-bars" aria-hidden="true">
-          {gates.map((g, i) => (
-            <span key={g.id}>
-              <i style={{ transform: `scaleX(${wayToGate(Math.max(0, local), i)})` }} />
-            </span>
-          ))}
-        </div>
-      </FootCaption>
-    </>
+      )}
+      <div className="stage-bars" aria-hidden="true">
+        {gates.map((g, i) => (
+          <span key={g.id}>
+            <i style={{ transform: `scaleX(${wayToGate(Math.max(0, local), i)})` }} />
+          </span>
+        ))}
+      </div>
+    </FootCaption>
   )
 }
 
@@ -327,7 +298,10 @@ function BoyolaliCaption({ onOpenCertificate }: Pick<CaptionsProps, 'onOpenCerti
             <h2 className="clear-title clear-title--md">Lahir di Bekasi, darah Padang, tumbuh di Boyolali</h2>
             <p className="clear-text">{PROFILE.identity.aboutParagraphs[0]}</p>
             <StageBars progress={progress} />
-            <StageNow key={stage} place="boyolali" stage={stage} title={now.title} lines={[now.detail]} />
+            <div className="stage-now" key={stage}>
+              <strong>{now.title}</strong>
+              <p>{now.detail}</p>
+            </div>
           </>
         ) : (
           <>
@@ -423,7 +397,7 @@ function ContactCaption({ onToast }: Pick<CaptionsProps, 'onToast'>) {
               </button>
             </dd>
           </div>
-          <div>
+          <div className="contact-whatsapp">
             <dt>WhatsApp</dt>
             <dd>
               <a
@@ -487,12 +461,12 @@ function ContactCaption({ onToast }: Pick<CaptionsProps, 'onToast'>) {
           >
             <MessageCircle size={17} /> Chat WhatsApp
           </a>
-          <button type="button" className="btn btn--ghost" onClick={copyEmail}>
+          <button type="button" className="btn btn--ghost roomy" onClick={copyEmail}>
             {copied ? <Check size={16} /> : <Copy size={16} />} {copied ? 'Tersalin' : 'Salin email'}
           </button>
         </div>
 
-        <p className="contact-domisili">
+        <p className="contact-domisili roomy">
           Domisili: {PROFILE.identity.location} · Lahir Bekasi · Asal Padang, Sumatera Barat
         </p>
       </div>

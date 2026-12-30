@@ -525,7 +525,7 @@ export class RoomScene {
       { pos: this.curPos, look: this.curLook },
       THREE.MathUtils.lerp(DIVE_FOV, isPortrait ? 46 : 39, rest),
       isPortrait ? 0 : -0.12 * rest,
-      isPortrait ? 0.17 * rest : 0,
+      isPortrait ? 0.11 * rest : 0,
     )
 
     const clear = through(ENTRY.clear, vh)
@@ -590,7 +590,7 @@ export class RoomScene {
       ? this.heroShot(isPortrait)
       : { pos: new THREE.Vector3(-0.42, 1.3, 2.16), look: new THREE.Vector3(0.76, 1.08, 0.34) }
     // The caption covers the lower part of the screen; the pictures stay above it
-    const low = isPortrait ? 0.6 : THREE.MathUtils.clamp(1 - 150 / globalThis.innerHeight, 0.62, 0.82)
+    const low = isPortrait ? 0.7 : THREE.MathUtils.clamp(1 - 150 / globalThis.innerHeight, 0.62, 0.82)
     const fov = isPortrait ? 52 : 40
     const out = through(EXIT.desk, vh)
     const first = this.deskShot(isPortrait)
@@ -638,7 +638,7 @@ export class RoomScene {
       { pos: this.curPos, look: this.curLook },
       THREE.MathUtils.lerp(DIVE_FOV, roomFov, smooth(0, 1, out)),
       isPortrait ? 0 : -0.12 * contact,
-      isPortrait ? 0.17 * contact : 0,
+      isPortrait ? 0.11 * contact : 0,
       t > 0.21 && t < 0.72 ? AT_WALL : AT_DESK,
     )
 
