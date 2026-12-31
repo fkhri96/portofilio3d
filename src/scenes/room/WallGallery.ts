@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { certificateImage, PROFILE } from '../../data/profile'
 import { createCanvasTexture } from '../../islands/kit'
 import { LOGO } from '../../ui/logoPaths'
+import { gilded } from './gilding'
 import { bindBakedRoomMaterial, pictureLights, roomSurface } from './roomMaterials'
 
 const SANS = '"Plus Jakarta Sans", system-ui, sans-serif'
@@ -50,7 +51,7 @@ function hang(mat: THREE.MeshStandardMaterial, file: string, shape: number) {
 }
 
 /**
- * The wall with the framed certificate, the polaroids and the portrait, under three brass picture lights. Shapes and
+ * The wall with the certificate and the portrait in gilded frames, the polaroids, and three brass picture lights. Shapes and
  * light come from Blender (blender/skrip/galeri.py); this puts the pictures in and switches the lights.
  */
 export class WallGallery {
@@ -81,6 +82,12 @@ export class WallGallery {
     }
     if (part.startsWith('cetak_')) {
       mesh.material = this.lit(this.picture(part.slice('cetak_'.length)))
+      return true
+    }
+    if (matName === 'emas') {
+      const mat = gilded()
+      this.reflect(mat, 0.4, 1.5)
+      mesh.material = mat
       return true
     }
     if (part.startsWith('galeri_')) {

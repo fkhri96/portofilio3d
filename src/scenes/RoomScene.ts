@@ -606,10 +606,10 @@ export class RoomScene {
       const stops: (Shot & { t: number })[] = [
         { t: 0.15, ...first },
         { t: 0.27, ...this.facing(-2.36, 1.0, isPortrait ? 1.3 : 2.35, 1.5, low, fov) },
-        { t: 0.35, ...this.facing(isPortrait ? -3.09 : -3.04, 1.322, 0.83, 0.88, low, fov) },
-        { t: 0.43, ...this.facing(isPortrait ? -3.09 : -3.07, 1.322, 0.77, 0.7, low, fov) },
+        { t: 0.35, ...this.facing(isPortrait ? -3.09 : -3.04, 1.27, 0.91, 0.9, low, fov) },
+        { t: 0.43, ...this.facing(isPortrait ? -3.09 : -3.07, 1.265, 0.86, 0.74, low, fov) },
         { t: 0.54, ...this.facing(-2.2, 1.228, 0.9, 0.86, low, fov) },
-        { t: 0.64, ...this.facing(isPortrait ? -1.68 : -1.96, 1.24, isPortrait ? 0.62 : 0.9, 0.8, low, fov) },
+        { t: 0.64, ...this.facing(isPortrait ? -1.62 : -1.93, 1.225, isPortrait ? 0.66 : 0.9, 0.8, low, fov) },
         { t: 0.84, ...desk },
         { t: 1.0, ...desk },
       ]

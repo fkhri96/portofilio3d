@@ -98,7 +98,7 @@ export const SPOTS: readonly Spot[] = [
 
   { id: 'sertifikat', place: 'room', label: 'Sertifikat SOLID', hint: 'Buka ukuran besar', ...picture(-3.42, 1.35, -2.76, 1.81), during: [HERO, ENDING], does: { certificate: PROFILE.certificates[0].id } },
   ...PHOTOS.map(([label, go, local, ...at], i): Spot => ({ id: `foto-${i}`, place: 'room', label: `Pergi ke ${label}`, ...picture(...at), during: [HERO, ENDING], does: { go, local, seconds: 2.6 } })),
-  { id: 'potret', place: 'room', label: 'Alhady Fakhri Algayansyah', hint: 'Buka LinkedIn', ...picture(-1.8, 1.31, -1.46, 1.75), during: [HERO, ENDING], does: { link: PROFILE.contacts.linkedin } },
+  { id: 'potret', place: 'room', label: 'Alhady Fakhri Algayansyah', hint: 'Buka LinkedIn', ...picture(-1.735, 1.31, -1.395, 1.75), during: [HERO, ENDING], does: { link: PROFILE.contacts.linkedin } },
   { id: 'gramofon', place: 'room', label: 'Gramofon', hint: 'Putar musik', at: v(-2.05, 0.95, 0.3), box: box([-2.3, 0.7, 0], [-1.75, 1.16, 0.5]), during: [HERO, ENDING], does: { toggle: 'music' } },
 ]
 
