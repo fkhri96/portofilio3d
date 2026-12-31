@@ -151,7 +151,7 @@ export const PROFILE = {
         { src: '/assets/projects/absensi-kampus/admin-dashboard.jpg', caption: 'Admin · dashboard jadwal, sesi terbaru, dan data master' },
         { src: '/assets/projects/absensi-kampus/admin-laporan.jpg', caption: 'Admin · laporan kehadiran dengan saringan dan tombol cetak' },
       ],
-      demo: 'https://absensikampusuby.gt.tc/?i=1',
+      demo: 'https://absensi-kampus-drab.vercel.app/',
       repo: 'https://github.com/fkhri96/absensi',
       badge: 'Live',
       place: 'worldWeb',

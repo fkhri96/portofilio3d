@@ -49,7 +49,7 @@ Di Boyolali, Simpang Siaga, dan Kelok 9, bangunannya tersusun sedikit demi sedik
 
 | Proyek | Keterangan | Teknologi | Tautan |
 |---|---|---|---|
-| Absensi Kampus | Presensi kuliah dengan QR Code untuk admin, dosen, dan mahasiswa | Laravel, MySQL, Bootstrap 5 | [Demo](https://absensikampusuby.gt.tc/?i=1) · [Kode](https://github.com/fkhri96/absensi) |
+| Absensi Kampus | Presensi kuliah dengan QR Code untuk admin, dosen, dan mahasiswa | Laravel, MySQL, Bootstrap 5 | [Demo](https://absensi-kampus-drab.vercel.app/) · [Kode](https://github.com/fkhri96/absensi) |
 | Asisten Belajar AI | Meringkas PDF, artikel, video YouTube, dan rekaman suara, lengkap dengan nomor halaman sumber | Next.js, Supabase, Gemini API | [Demo](https://asistenael.vercel.app/) · [Kode](https://github.com/fkhri96/asisten_ael) |
 | Ael Store | Toko top-up game dengan OTP email dan pembayaran Midtrans | Laravel, React, MySQL | |
 | Treasure Hunting | Game Roblox hasil kolaborasi, saya ikut membangun map-nya | Roblox Studio, Luau | |

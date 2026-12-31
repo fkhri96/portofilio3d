@@ -24,7 +24,6 @@ scripts/build-*-glb.mjs
 # Lokal
 .env
 .env.*
-.claude/
 *.log
 .DS_Store
 Thumbs.db
