@@ -72,7 +72,7 @@ export function Nav({ onJump }: NavProps) {
             href={PROFILE.contacts.website}
             target="_blank"
             rel="noopener noreferrer"
-            title="Portofolio biasa, tanpa perjalanan 3D"
+            title="Portfolio biasa, tanpa perjalanan 3D"
           >
             Classic Mode
             <ExternalLink size={14} aria-hidden="true" />

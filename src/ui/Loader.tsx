@@ -70,7 +70,7 @@ export function Loader({ ready, done, onFull }: LoaderProps) {
         </p>
         <p className="loader__row">
           <span className="loader__sub">
-            Portofolio
+            Portfolio
           </span>
           <span ref={pct} className="loader__pct">
             0%
